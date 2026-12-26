@@ -1,0 +1,1564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MANE — Real-Time Hair Engine v1.0</title>
+<style>
+  :root{
+    --bg:#0a0a0c; --panel:#121215; --panel2:#17171b; --line:rgba(255,255,255,.08);
+    --text:#f2efe9; --muted:#9b978e; --accent:#e3b877; --accent2:#c9974f;
+    --good:#7fc98a; --warn:#e0a458; --bad:#e07a6a; --radius:16px;
+  }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-font-smoothing:antialiased;}
+  html,body{height:100%;}
+  body{background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Arial,sans-serif; overflow:hidden;}
+  button{font-family:inherit; cursor:pointer; border:none; background:none; color:inherit;}
+  input{font-family:inherit;}
+  #app{display:grid; grid-template-columns:80px 1fr 312px; height:100vh;}
+
+  /* ---------- left nav ---------- */
+  #nav{background:var(--panel); border-right:1px solid var(--line); display:flex; flex-direction:column; align-items:center; padding:18px 0 14px; gap:4px;}
+  #logo{font-size:15px; font-weight:800; letter-spacing:.22em; color:var(--accent); margin-bottom:2px;}
+  #version{font-size:9.5px; color:var(--muted); letter-spacing:.14em; margin-bottom:22px;}
+  .nav-btn{width:66px; padding:10px 0 8px; border-radius:13px; display:flex; flex-direction:column; align-items:center; gap:5px; color:var(--muted); font-size:10px; letter-spacing:.04em; transition:all .18s;}
+  .nav-btn svg{width:20px; height:20px; stroke:currentColor; fill:none; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round;}
+  .nav-btn:hover{color:var(--text); background:rgba(255,255,255,.04);}
+  .nav-btn.active{color:var(--accent); background:rgba(227,184,119,.10);}
+  #nav-spacer{flex:1;}
+  #nav-status{width:8px; height:8px; border-radius:50%; background:var(--warn); margin-bottom:6px;}
+  #nav-status-label{font-size:8.5px; color:var(--muted); letter-spacing:.08em; text-align:center; padding:0 4px;}
+
+  /* ---------- center ---------- */
+  #center{display:flex; flex-direction:column; min-width:0;}
+  #preview-wrap{flex:1; position:relative; margin:18px 18px 0; border-radius:22px; overflow:hidden; background:radial-gradient(120% 100% at 50% 0%, #232028 0%, #141318 55%, #0d0d10 100%); border:1px solid var(--line); box-shadow:0 24px 60px rgba(0,0,0,.5);}
+  #stage{position:absolute; inset:0; width:100%; height:100%; display:block;}
+  .badge{position:absolute; top:16px; padding:6px 12px; border-radius:999px; font-size:10.5px; font-weight:700; letter-spacing:.14em; backdrop-filter:blur(10px); z-index:5;}
+  #source-badge{left:16px; background:rgba(227,184,119,.16); color:var(--accent); border:1px solid rgba(227,184,119,.35);}
+  #hair-badge{right:16px; background:rgba(0,0,0,.45); color:var(--muted); border:1px solid var(--line);}
+  #hair-badge.on{color:#101010; background:var(--accent); border-color:var(--accent);}
+  #preview-hint{position:absolute; left:50%; bottom:20px; transform:translateX(-50%); background:rgba(10,10,12,.72); border:1px solid var(--line); color:var(--text); padding:9px 16px; border-radius:999px; font-size:12.5px; backdrop-filter:blur(10px); z-index:5; white-space:nowrap;}
+  #preview-hint b{color:var(--accent);}
+
+  #bottombar{display:flex; align-items:center; gap:10px; padding:14px 18px 16px; flex-wrap:wrap;}
+  .ctl{padding:11px 17px; border-radius:999px; background:var(--panel2); border:1px solid var(--line); font-size:13px; font-weight:600; color:var(--text); transition:all .15s; white-space:nowrap;}
+  .ctl:hover{border-color:rgba(255,255,255,.22);}
+  .ctl.active{color:var(--accent); border-color:rgba(227,184,119,.5); background:rgba(227,184,119,.09);}
+  #add-hair-btn{padding:13px 30px; font-size:14.5px; font-weight:800; letter-spacing:.12em; border-radius:999px; background:transparent; color:var(--accent); border:1.5px solid var(--accent); transition:all .18s;}
+  #add-hair-btn:hover{background:rgba(227,184,119,.12);}
+  #add-hair-btn.on{background:var(--accent); color:#14100a; box-shadow:0 6px 24px rgba(227,184,119,.35);}
+  #perf{margin-left:auto; display:flex; gap:18px; font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums;}
+  #perf b{display:block; font-size:15px; color:var(--text); font-weight:700;}
+  #perf span{letter-spacing:.06em;}
+
+  /* ---------- right panel ---------- */
+  #panel{background:var(--panel); border-left:1px solid var(--line); overflow-y:auto; padding:22px 20px 30px;}
+  #panel::-webkit-scrollbar{width:0;}
+  .section{display:none;}
+  .section.active{display:block; animation:fade .22s ease;}
+  @keyframes fade{from{opacity:0; transform:translateY(4px);} to{opacity:1; transform:none;}}
+  .section h2{font-size:19px; font-weight:750; letter-spacing:-.01em; margin-bottom:4px;}
+  .section .sub{font-size:12.5px; color:var(--muted); line-height:1.5; margin-bottom:18px;}
+  .group-label{font-size:10.5px; font-weight:700; letter-spacing:.16em; color:var(--muted); margin:22px 0 10px; text-transform:uppercase;}
+  .group-label:first-of-type{margin-top:4px;}
+
+  .big-toggle{width:100%; padding:16px; border-radius:var(--radius); border:1.5px solid var(--accent); color:var(--accent); font-size:15px; font-weight:800; letter-spacing:.12em; transition:all .18s; margin-bottom:10px;}
+  .big-toggle.on{background:var(--accent); color:#14100a;}
+  .row-btns{display:flex; gap:8px;}
+  .row-btns .ctl{flex:1; text-align:center; padding:11px 6px; font-size:12.5px;}
+  .source-btn{width:100%; text-align:left; padding:14px 16px; border-radius:var(--radius); background:var(--panel2); border:1px solid var(--line); margin-bottom:9px; transition:all .15s;}
+  .source-btn:hover{border-color:rgba(255,255,255,.22);}
+  .source-btn.active{border-color:rgba(227,184,119,.55); background:rgba(227,184,119,.07);}
+  .source-btn .t{font-size:14px; font-weight:700; display:block;}
+  .source-btn .d{font-size:11.5px; color:var(--muted); display:block; margin-top:3px; line-height:1.45;}
+  .status-box{background:var(--panel2); border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; font-size:12.5px; line-height:1.65; color:var(--muted);}
+  .status-box b{color:var(--text);}
+  .dot{display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:7px; vertical-align:1px;}
+  .dot.ok{background:var(--good);} .dot.wait{background:var(--warn);} .dot.err{background:var(--bad);} .dot.idle{background:#555;}
+  .conf-bar{height:6px; border-radius:3px; background:rgba(255,255,255,.08); overflow:hidden; margin-top:8px;}
+  .conf-fill{height:100%; width:0%; background:var(--accent); border-radius:3px; transition:width .2s;}
+
+  .slider-row{margin-bottom:15px;}
+  .slider-head{display:flex; justify-content:space-between; font-size:13px; margin-bottom:7px;}
+  .slider-head .val{color:var(--muted); font-variant-numeric:tabular-nums; font-size:12px;}
+  input[type=range]{-webkit-appearance:none; appearance:none; width:100%; height:26px; background:transparent; cursor:pointer;}
+  input[type=range]::-webkit-slider-runnable-track{height:4px; border-radius:2px; background:rgba(255,255,255,.14);}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:19px; height:19px; border-radius:50%; background:var(--text); margin-top:-7.5px; box-shadow:0 2px 8px rgba(0,0,0,.5); border:none;}
+  input[type=range]::-moz-range-track{height:4px; border-radius:2px; background:rgba(255,255,255,.14);}
+  input[type=range]::-moz-range-thumb{width:19px; height:19px; border-radius:50%; background:var(--text); border:none;}
+
+  .chips{display:flex; gap:7px; flex-wrap:wrap; margin-bottom:13px;}
+  .chip{padding:7px 14px; border-radius:999px; border:1px solid var(--line); font-size:12px; font-weight:600; color:var(--muted); transition:all .15s;}
+  .chip.active{color:#14100a; background:var(--accent); border-color:var(--accent);}
+  #style-search{width:100%; padding:11px 15px; border-radius:12px; background:var(--panel2); border:1px solid var(--line); color:var(--text); font-size:13px; outline:none; margin-bottom:13px;}
+  #style-search:focus{border-color:rgba(227,184,119,.5);}
+  #style-grid{display:grid; grid-template-columns:1fr 1fr 1fr; gap:9px;}
+  .style-card{background:var(--panel2); border:1px solid var(--line); border-radius:14px; padding:9px 4px 8px; text-align:center; transition:all .15s;}
+  .style-card:hover{border-color:rgba(255,255,255,.25);}
+  .style-card.active{border-color:var(--accent); background:rgba(227,184,119,.08);}
+  .style-card canvas{width:52px; height:52px; display:block; margin:0 auto 5px;}
+  .style-card .nm{font-size:10px; font-weight:600; color:var(--muted); line-height:1.25; display:block; padding:0 2px;}
+  .style-card.active .nm{color:var(--accent);}
+
+  #color-grid{display:grid; grid-template-columns:repeat(5,1fr); gap:10px;}
+  .swatch{text-align:center;}
+  .swatch .ball{width:40px; height:40px; border-radius:50%; margin:0 auto 5px; border:2px solid transparent; transition:all .15s; box-shadow:inset -6px -8px 14px rgba(0,0,0,.45), inset 5px 7px 12px rgba(255,255,255,.18);}
+  .swatch:hover .ball{transform:scale(1.07);}
+  .swatch.active .ball{border-color:var(--accent); transform:scale(1.1);}
+  .swatch .nm{font-size:9.5px; color:var(--muted); display:block; line-height:1.2;}
+  .custom-color{display:flex; align-items:center; gap:12px; background:var(--panel2); border:1px solid var(--line); border-radius:var(--radius); padding:12px 16px; margin-top:14px; font-size:13px; font-weight:600;}
+  .custom-color input[type=color]{width:42px; height:42px; border:none; border-radius:50%; background:none; cursor:pointer; padding:0;}
+  .custom-color input[type=color]::-webkit-color-swatch-wrapper{padding:0;}
+  .custom-color input[type=color]::-webkit-color-swatch{border:2px solid var(--line); border-radius:50%;}
+
+  .seg{display:flex; background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:3px; gap:3px;}
+  .seg button{flex:1; padding:9px 0; border-radius:9px; font-size:12px; font-weight:650; color:var(--muted); transition:all .15s;}
+  .seg button.active{background:rgba(227,184,119,.16); color:var(--accent);}
+  .toggle-row{display:flex; justify-content:space-between; align-items:center; padding:13px 0; border-bottom:1px solid var(--line); font-size:13.5px; font-weight:600;}
+  .toggle-row .d{display:block; font-size:11.5px; color:var(--muted); font-weight:400; margin-top:2px;}
+  .switch{width:48px; height:28px; border-radius:999px; background:rgba(255,255,255,.14); position:relative; transition:background .18s; flex-shrink:0;}
+  .switch::after{content:""; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:#fff; transition:left .18s;}
+  .switch.on{background:var(--accent2);}
+  .switch.on::after{left:23px;}
+  .note{font-size:11.5px; color:var(--muted); line-height:1.6; margin-top:14px;}
+  .note b{color:var(--text);}
+  @media (max-width:900px){
+    #app{grid-template-columns:64px 1fr;}
+    #panel{display:none;}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ======= LEFT NAV ======= -->
+  <nav id="nav">
+    <div id="logo">MANE</div>
+    <div id="version">v1.0</div>
+    <button class="nav-btn active" data-section="camera"><svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>Camera</button>
+    <button class="nav-btn" data-section="hair"><svg viewBox="0 0 24 24"><path d="M6 21c-1.5-4-2-8-1-12C6 5 9 3 12 3s6 2 7 6c1 4 .5 8-1 12"/><path d="M9 21c-.8-3.5-1-7-.4-10.5M15 21c.8-3.5 1-7 .4-10.5M12 21V9"/></svg>Hair</button>
+    <button class="nav-btn" data-section="styles"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.12 15.88M14.47 14.48L20 20M8.12 8.12L12 12"/></svg>Styles</button>
+    <button class="nav-btn" data-section="colors"><svg viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r="1.3"/><circle cx="17.5" cy="10.5" r="1.3"/><circle cx="8.5" cy="7.5" r="1.3"/><circle cx="6.5" cy="12.5" r="1.3"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.7-.7 1.7-1.7 0-.4-.2-.8-.4-1.1-.2-.3-.4-.7-.4-1.1 0-.9.7-1.7 1.7-1.7H17c2.8 0 5-2.2 5-5C22 6 17.5 2 12 2z"/></svg>Colors</button>
+    <button class="nav-btn" data-section="physics"><svg viewBox="0 0 24 24"><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/></svg>Physics</button>
+    <button class="nav-btn" data-section="appearance"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>Appearance</button>
+    <button class="nav-btn" data-section="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Settings</button>
+    <div id="nav-spacer"></div>
+    <div id="nav-status"></div>
+    <div id="nav-status-label">TRACKER<br>LOADING</div>
+  </nav>
+
+  <!-- ======= CENTER ======= -->
+  <main id="center">
+    <div id="preview-wrap">
+      <canvas id="stage"></canvas>
+      <div class="badge" id="source-badge">DEMO HEAD</div>
+      <div class="badge" id="hair-badge">HAIR OFF</div>
+      <div id="preview-hint">Demo head is moving — press <b>ADD HAIR</b> to render hair on it</div>
+    </div>
+    <div id="bottombar">
+      <button class="ctl" id="camera-btn">Start Camera</button>
+      <button id="add-hair-btn">ADD HAIR</button>
+      <button class="ctl" id="remove-hair-btn">Remove Hair</button>
+      <button class="ctl" id="mirror-btn">Mirror</button>
+      <button class="ctl" id="fullscreen-btn">Fullscreen</button>
+      <button class="ctl" id="reset-btn">Reset</button>
+      <div id="perf">
+        <div><b id="perf-fps">–</b><span>FPS</span></div>
+        <div><b id="perf-avg">–</b><span>AVG FPS</span></div>
+        <div><b id="perf-ms">–</b><span>FRAME MS</span></div>
+        <div><b id="perf-conf">–</b><span>TRACKING</span></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ======= RIGHT PANEL ======= -->
+  <aside id="panel">
+
+    <section class="section active" id="sec-camera">
+      <h2>Camera</h2>
+      <p class="sub">Everything runs locally on this Mac. No cloud, no API keys, $0. Your camera feed never leaves the device.</p>
+      <div class="group-label">Source</div>
+      <button class="source-btn active" id="src-demo"><span class="t">Demo head</span><span class="d">Synthetic animated head that turns and tilts — test every hairstyle without a camera. Clearly a demo, not your camera.</span></button>
+      <button class="source-btn" id="src-camera"><span class="t">Webcam</span><span class="d">Live camera with MediaPipe face tracking (GPU, CPU fallback).</span></button>
+      <button class="source-btn" id="src-upload"><span class="t">Test with photo / video</span><span class="d">Feed in any frame — e.g. a face-swapped result — and MANE adds hair on top of it.</span></button>
+      <input type="file" id="upload-input" accept="image/*,video/*" style="display:none">
+      <div class="group-label">Tracker status</div>
+      <div class="status-box" id="tracker-status"><span class="dot wait"></span>Loading MediaPipe face tracker…</div>
+      <div class="group-label">Tracking confidence</div>
+      <div class="status-box"><b id="conf-text">Demo head — confidence simulated</b><div class="conf-bar"><div class="conf-fill" id="conf-fill"></div></div></div>
+      <div class="group-label">Head position fix (photo / video)</div>
+      <div id="camera-sliders"></div>
+      <p class="note">If a photo's face isn't detected automatically, use these to line the hair up manually. They also nudge demo/camera alignment.</p>
+    </section>
+
+    <section class="section" id="sec-hair">
+      <h2>Hair</h2>
+      <p class="sub">Hair is a separate layer. It only renders when you switch it on — a face never gets hair automatically.</p>
+      <button class="big-toggle" id="add-hair-btn-2">ADD HAIR</button>
+      <div class="row-btns">
+        <button class="ctl" id="remove-hair-btn-2">Remove Hair</button>
+        <button class="ctl" id="goto-styles">Change Style</button>
+        <button class="ctl" id="goto-colors">Change Color</button>
+      </div>
+      <div class="group-label">Shape</div>
+      <div id="hair-sliders"></div>
+    </section>
+
+    <section class="section" id="sec-styles">
+      <h2>Hair Styles</h2>
+      <p class="sub">Pick a style — it applies live, no camera restart. The library is data-driven and expandable.</p>
+      <input id="style-search" type="text" placeholder="Search styles…">
+      <div class="chips" id="style-chips">
+        <button class="chip active" data-cat="all">All</button>
+        <button class="chip" data-cat="female">Female</button>
+        <button class="chip" data-cat="male">Male</button>
+        <button class="chip" data-cat="fantasy">Fantasy</button>
+      </div>
+      <div id="style-grid"></div>
+    </section>
+
+    <section class="section" id="sec-colors">
+      <h2>Hair Colors</h2>
+      <p class="sub">Color, shine and frizz update the render instantly.</p>
+      <div id="color-grid"></div>
+      <label class="custom-color"><input type="color" id="custom-color" value="#5a3a22"><span>Custom color<br><small style="color:var(--muted); font-weight:400;">Pick any shade</small></span></label>
+      <div class="group-label">Finish</div>
+      <div id="color-sliders"></div>
+    </section>
+
+    <section class="section" id="sec-physics">
+      <h2>Hair Physics</h2>
+      <p class="sub">Guide-strand spring physics: gravity, inertia from head movement, sway and settle. Ponytails, buns and braids swing as units.</p>
+      <div id="physics-sliders"></div>
+      <p class="note">Turn your head fast, then stop — hair should lag, swing, and gradually settle instead of freezing. In demo mode the head moves on its own so you can watch it.</p>
+    </section>
+
+    <section class="section" id="sec-appearance">
+      <h2>Appearance</h2>
+      <p class="sub">Preview adjustments, applied live to the whole frame.</p>
+      <div id="appearance-sliders"></div>
+      <p class="note"><b>Honest note:</b> “Smoothing (lite)” is a gentle soft-focus blend, not AI skin retouching. There is no makeup / face-beauty engine in Stage 1 — nothing here is faked.</p>
+    </section>
+
+    <section class="section" id="sec-settings">
+      <h2>Settings</h2>
+      <p class="sub">MANE v1.0 — Stage 1, independent hair layer. Deep-Live-Cam is not connected yet; the frame API for it is ready (see README).</p>
+      <div class="group-label">Quality</div>
+      <div class="seg" id="quality-seg">
+        <button data-q="performance">Performance</button>
+        <button data-q="balanced" class="active">Balanced</button>
+        <button data-q="high">High Quality</button>
+      </div>
+      <p class="note" id="quality-note">Balanced: ~800 rendered strands.</p>
+      <div class="toggle-row"><span>Auto quality<span class="d">Drop a tier automatically if FPS stays low</span></span><button class="switch on" id="auto-quality"></button></div>
+      <div class="toggle-row"><span>Mirror preview<span class="d">Flip the preview like a mirror</span></span><button class="switch" id="mirror-toggle"></button></div>
+      <div class="toggle-row"><span>Show tracking points<span class="d">Draw detected face landmarks</span></span><button class="switch" id="landmarks-toggle"></button></div>
+      <div class="toggle-row"><span>Demo head motion<span class="d">Pause the demo head's turning / tilting</span></span><button class="switch on" id="demo-motion"></button></div>
+      <div class="group-label">Performance</div>
+      <div class="status-box" id="perf-box">Measuring…</div>
+      <div class="group-label">Reset</div>
+      <div class="row-btns"><button class="ctl" id="reset-btn-2">Reset all effects</button></div>
+      <p class="note">External API for other tools: <b>window.ManeEngine</b> — processFrame, setStyle, setColor, setParams, getState. Full spec in README.md.</p>
+    </section>
+
+  </aside>
+</div>
+
+<script>
+"use strict";
+/* =====================================================================
+   MANE v1.0 — Real-Time Hair Engine (Stage 1, independent layer)
+   Modules in this file:
+     1. State & style registry      5. Hair renderer (mass+strands)
+     2. Color system                6. Demo head / source compositing
+     3. Head-frame geometry         7. Tracking (MediaPipe) + sources
+     4. Strand physics              8. UI wiring + external ManeEngine API
+   ===================================================================== */
+
+/* ---------------- 1. STATE & STYLE REGISTRY ---------------- */
+const $ = id => document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const smooth=t=>t*t*(3-2*t);
+
+const state = {
+  source:"demo",            // demo | camera | upload
+  hairOn:false,
+  styleId:"long-wavy",
+  colorId:"dark-brown",
+  customColor:"#5a3a22",
+  quality:"balanced",
+  autoQuality:true,
+  mirror:false,
+  showLandmarks:false,
+  demoMotion:true,
+  params:{
+    length:1, volume:1, density:1, shine:.6, frizz:.3, curl:1, wave:1,
+    movement:1, gravity:1, spring:1, wind:0,
+    hairline:0, scale:1, parting:.25, sideVolume:1,
+    headX:0, headY:0, headScale:1,
+    brightness:100, contrast:100, warmth:0, smoothing:0
+  }
+};
+const QUALITY = { performance:{strands:380,label:"Performance: ~380 rendered strands. Fastest."},
+                  balanced:{strands:850,label:"Balanced: ~850 rendered strands."},
+                  high:{strands:1700,label:"High Quality: ~1,700 rendered strands. Best on M-series."} };
+
+/* Style params (head-local units: x ±1 = temples, y -1 = hairline, +1 = chin)
+   bottom: where hair ends (y)   width: side extent (x)   top: crown height above hairline
+   wave/curl: 0..1   fringe: none|bangs|curtain   part: -1..1
+   tail: none|high|low|bun   braid: 0|1|2   afro: radius or 0
+   spike: messy spikes 0..1   taper: sides pulled in (undercut)  slick: swept back 0..1
+   blunt: flat bottom edge 0..1   color: suggested color id (fantasy)            */
+function S(id,name,cat,p){ return Object.assign({id,name,cat,bottom:1.6,width:1.22,top:.42,wave:.2,curl:0,
+  fringe:"none",part:0,tail:"none",braid:0,afro:0,spike:0,taper:0,slick:0,blunt:0},p); }
+const STYLES = [
+  /* female */
+  S("long-straight","Long Straight","female",{bottom:2.7,width:1.18,wave:.04,part:0,blunt:.5}),
+  S("long-wavy","Long Wavy","female",{bottom:2.6,width:1.3,wave:.75,part:.25}),
+  S("curly","Curly","female",{bottom:1.9,width:1.38,curl:.9,wave:.3,top:.52}),
+  S("afro","Natural Afro","female",{bottom:.4,width:1.5,top:.85,afro:1.52,curl:1}),
+  S("shoulder-length","Shoulder Length","female",{bottom:1.45,width:1.24,wave:.25,part:.3,blunt:.4}),
+  S("bob","Short Bob","female",{bottom:.95,width:1.2,wave:.06,part:.35,blunt:.9}),
+  S("pixie","Pixie Cut","female",{bottom:-.15,width:1.02,top:.34,spike:.35,part:.5}),
+  S("ponytail","Ponytail","female",{bottom:.1,width:1.04,top:.4,tail:"mid",slick:.6}),
+  S("high-ponytail","High Ponytail","female",{bottom:.05,width:1.03,top:.5,tail:"high",slick:.7}),
+  S("low-ponytail","Low Ponytail","female",{bottom:.35,width:1.06,top:.36,tail:"low",slick:.4,part:0}),
+  S("braided","Braided","female",{bottom:.3,width:1.08,top:.42,braid:1,part:.4}),
+  S("twin-braids","Twin Braids","female",{bottom:.3,width:1.1,top:.44,braid:2,part:0}),
+  S("messy-f","Messy","female",{bottom:1.7,width:1.34,wave:.55,spike:.7,top:.55,part:.2}),
+  S("layered","Layered","female",{bottom:2.1,width:1.26,wave:.4,part:.45}),
+  S("voluminous","Voluminous","female",{bottom:2.0,width:1.48,top:.62,wave:.5,part:.3}),
+  S("side-part","Side Part","female",{bottom:2.2,width:1.22,wave:.3,part:.85}),
+  S("middle-part","Middle Part","female",{bottom:2.4,width:1.2,wave:.18,part:0}),
+  S("bangs","Fringe / Bangs","female",{bottom:2.0,width:1.2,wave:.1,fringe:"bangs",part:0,blunt:.5}),
+  S("curtain-bangs","Curtain Bangs","female",{bottom:2.3,width:1.24,wave:.45,fringe:"curtain",part:0}),
+  S("loose-flowing","Loose Flowing","female",{bottom:2.9,width:1.36,wave:.9,part:.15}),
+  /* male */
+  S("short-textured","Short Textured","male",{bottom:-.2,width:1.0,top:.36,spike:.6,part:.3}),
+  S("medium-m","Medium Length","male",{bottom:.45,width:1.1,wave:.3,top:.44,part:.4}),
+  S("long-flowing-m","Long Flowing","male",{bottom:2.5,width:1.24,wave:.55,part:0}),
+  S("curly-m","Curly","male",{bottom:.15,width:1.14,curl:.95,top:.55}),
+  S("wavy-m","Wavy","male",{bottom:.55,width:1.12,wave:.8,top:.48,part:.5}),
+  S("straight-m","Straight","male",{bottom:.35,width:1.06,wave:.05,part:.6,blunt:.4}),
+  S("undercut","Undercut","male",{bottom:-.25,width:.96,top:.52,taper:.85,slick:.5,part:.7}),
+  S("slicked-back","Slicked Back","male",{bottom:-.05,width:1.0,top:.4,slick:1}),
+  S("messy-m","Messy","male",{bottom:.3,width:1.12,spike:.9,top:.58,wave:.3}),
+  S("shoulder-m","Shoulder Length","male",{bottom:1.4,width:1.2,wave:.35,part:0}),
+  S("man-bun","Man Bun","male",{bottom:0,width:1.02,top:.4,tail:"bun",slick:.8}),
+  S("superhero","Long Superhero","male",{bottom:2.8,width:1.38,wave:.65,top:.55,part:0}),
+  /* fantasy */
+  S("silver-elf","Silver Elf","fantasy",{bottom:3.0,width:1.22,wave:.25,part:0,color:"platinum"}),
+  S("neon-cyber","Neon Cyber","fantasy",{bottom:1.1,width:1.16,spike:.5,part:.8,blunt:.6,color:"custom",custom:"#22d3ee"}),
+  S("royal-waves","Royal Waves","fantasy",{bottom:2.6,width:1.44,wave:.95,top:.6,part:.35,color:"auburn"}),
+  S("wild-mane","Wild Mane","fantasy",{bottom:2.2,width:1.55,top:.75,wave:.7,spike:.8,curl:.4,color:"red"}),
+  S("violet-dream","Violet Dream","fantasy",{bottom:2.4,width:1.3,wave:.6,part:.2,color:"custom",custom:"#8b5cf6"}),
+];
+const styleById = id => STYLES.find(s=>s.id===id) || STYLES[0];
+
+/* ---------------- 2. COLOR SYSTEM ---------------- */
+const COLORS = [
+  ["black","Black","#17120e"],["dark-brown","Dark Brown","#33200f"],["light-brown","Light Brown","#6b4423"],
+  ["blonde","Blonde","#c9a35c"],["platinum","Platinum","#e8e2d4"],["red","Red","#9c2b16"],
+  ["auburn","Auburn","#6e2f16"],["grey","Grey","#8a8a8e"],["white","White","#f2f0ea"]
+];
+function hexRgb(hex){ const n=parseInt(hex.slice(1),16); return [n>>16&255,n>>8&255,n&255]; }
+function shade(hex,f){ const [r,g,b]=hexRgb(hex);
+  const t=f<0?0:255, p=Math.abs(f);
+  return `rgb(${Math.round(lerp(r,t,p))},${Math.round(lerp(g,t,p))},${Math.round(lerp(b,t,p))})`; }
+function rgba(hex,a){ const [r,g,b]=hexRgb(hex); return `rgba(${r},${g},${b},${a})`; }
+function currentColorHex(){
+  if(state.colorId==="custom") return state.customColor;
+  const c=COLORS.find(c=>c[0]===state.colorId); return c?c[2]:"#33200f";
+}
+
+/* ---------------- 3. HEAD-FRAME GEOMETRY ----------------
+   Head frame H: {cx,cy} face center px, hw half face width px,
+   hh half face height px, roll rad, yaw -1..1, pitch -1..1, conf 0..1 */
+function effStyle(){
+  const s=Object.assign({},styleById(state.styleId)), p=state.params;
+  s.width  *= p.volume*p.sideVolume;
+  s.top    *= (0.75+0.35*p.volume);
+  s.wave    = clamp(s.wave*p.wave,0,1.4);
+  s.curl    = clamp(s.curl*p.curl,0,1.4);
+  s.part    = p.parting;
+  if(s.bottom>0.2) s.bottom = 0.2+(s.bottom-0.2)*p.length;
+  else s.bottom = s.bottom*p.length;
+  if(s.afro) s.afro *= (0.8+0.3*p.volume);
+  return s;
+}
+/* local (x,y) -> canvas px, with roll + yaw perspective */
+function makeTransform(H){
+  const cos=Math.cos(H.roll), sin=Math.sin(H.roll);
+  const yawShift=-H.yaw*0.16;                    // back of head shows opposite nose dir
+  const xScale=1-Math.abs(H.yaw)*0.16;
+  return (x,y)=>{
+    const lx=(x*xScale+yawShift*(y<0?1:0.35))*H.hw*state.params.scale;
+    const ly=(y+H.pitch*0.06*(y<0?1:0))*H.hh*state.params.scale;
+    return [H.cx+lx*cos-ly*sin, H.cy+lx*sin+ly*cos];
+  };
+}
+function pathFromPoints(ctx,pts,close=true){
+  ctx.beginPath();
+  pts.forEach((pt,i)=> i?ctx.lineTo(pt[0],pt[1]):ctx.moveTo(pt[0],pt[1]));
+  if(close) ctx.closePath();
+}
+/* Crown dome: y across the width (u -1..1 at the temples). A power curve,
+   not an ellipse — an ellipse's flat top + vertical tangents read as a
+   rectangular helmet. This drops steadily from the crown and meets the
+   sides at a soft angle, following the head's own roundness. Crown height
+   and temple points are unchanged, so hairline attachment is untouched. */
+function crownCurveY(s,u){
+  const crownY=-(1+s.top), templeY=-0.55;
+  let y=crownY+(templeY-crownY)*Math.pow(Math.abs(u),2.05);
+  if(s.spike) y-=Math.abs(Math.sin(u*7.5))*0.09*s.spike;   // spiky crown
+  return y;
+}
+function crownPoints(s,W,from,to){
+  const pts=[], N=32;
+  for(let i=from;i<=to;i++){ const u=lerp(-1,1,i/N);
+    pts.push([u*W, crownCurveY(s,u)]); }
+  return pts;
+}
+/* Hair-mass silhouette in local coords. seedNoise for afro/messy edge. */
+function silhouettePoints(s,t){
+  const pts=[], W=s.width, crownY=-(1+s.top), templeY=-0.55;
+  if(s.afro){
+    const R=s.afro, cy=-0.5;
+    for(let i=0;i<=72;i++){ const a=i/72*Math.PI*2;
+      const n=1+0.03*Math.sin(a*13+t*0.7)+0.025*Math.sin(a*23+1.7);
+      pts.push([Math.cos(a)*R*n, cy+Math.sin(a)*R*0.92*n]); }
+    return pts;
+  }
+  const bottomW = W*(1-0.22*s.taper)*(s.bottom>1?0.94:0.9);
+  const sidePts=(sign)=>{
+    const arr=[], N=14;
+    for(let i=0;i<=N;i++){ const f=i/N;               // 0 temple -> 1 bottom
+      const y=lerp(templeY,s.bottom,f);
+      let x=lerp(W,bottomW,smooth(f))*(1+0.055*Math.sin(f*Math.PI));
+      x*= 1 - s.taper*0.35*smooth(clamp((f-0.15)/0.5,0,1));   // undercut pulls sides in
+      if(y>0.4) x+= Math.sin(y*2.6+sign*1.3)*0.05*s.wave;     // wavy side edge
+      if(s.spike) x+= Math.sin(f*40+sign*7)*0.035*s.spike;
+      arr.push([sign*x,y]);
+    } return arr;
+  };
+  // left side bottom->temple
+  pts.push(...sidePts(-1).reverse());
+  // crown dome temple->temple (rounded, follows head shape)
+  pts.push(...crownPoints(s,W,1,31));
+  // right side temple->bottom
+  pts.push(...sidePts(1));
+  // bottom edge right->left (blunt = flat, flowing = wavy tips)
+  const BN=16;
+  for(let i=1;i<BN;i++){ const f=i/BN, x=lerp(bottomW,-bottomW,f);
+    const tip=(1-s.blunt)*(Math.sin(f*Math.PI*7+t*0.8)*0.09+Math.sin(f*Math.PI)*0.06);
+    pts.push([x, s.bottom+tip*(s.bottom>0.5?1:0.25)]); }
+  return pts;
+}
+/* Hairline curve (left temple -> right temple) in local coords */
+function hairlinePoints(s){
+  const p=state.params, pts=[], N=24;
+  const lift=p.hairline; // user adjustment, + raises hairline
+  for(let i=0;i<=N;i++){ const f=i/N, x=lerp(-0.97,0.97,f);
+    let y;
+    if(s.fringe==="bangs"){ y=-0.52+0.10*Math.pow(Math.abs(x),2.2); }
+    else if(s.fringe==="curtain"){
+      y=-0.98+0.62*Math.pow(Math.abs(x),1.6)+0.18*Math.exp(-Math.pow(x/0.16,2));
+    } else {
+      const partX=s.part*0.55;
+      y=-0.50-0.40*Math.exp(-Math.pow((x-partX*0.4)/0.78,2)); // dips up at center
+      y+=0.05*Math.exp(-Math.pow((Math.abs(x)-0.78)/0.14,2));  // temple recess
+    }
+    pts.push([x, y-lift]);
+  }
+  return pts;
+}
+/* Scalp cap = crown arc + hairline curve */
+function capPoints(s){
+  const pts=crownPoints(s,s.width*0.995,0,32);
+  const hl=hairlinePoints(s);
+  for(let i=hl.length-1;i>=0;i--) pts.push(hl[i]);
+  return pts;
+}
+
+/* ---------------- 4. STRAND PHYSICS ----------------
+   Guide-strand spring system: one global sway + tail pendulum.
+   Head velocity/rotation inject inertia; springs settle naturally. */
+const physics={ swayX:0,swayY:0,vx:0,vy:0, tailAngle:0,tailVel:0,
+                prevCx:null,prevCy:null,prevRoll:0, prevT:0 };
+function stepPhysics(H,now){
+  const p=state.params, dt=clamp((now-physics.prevT)/1000,0.001,0.05);
+  physics.prevT=now;
+  if(physics.prevCx!==null){
+    const hvx=(H.cx-physics.prevCx)/Math.max(H.hw,1);       // head velocity, head-widths
+    const hvy=(H.cy-physics.prevCy)/Math.max(H.hh,1);
+    const hvr=(H.roll-physics.prevRoll);
+    physics.vx += (-hvx*2.4 - hvr*1.6)*p.movement;          // inertia: hair lags
+    physics.vy += (-hvy*1.1)*p.movement;
+    physics.tailVel += (-hvx*3.2 - hvr*2.2)*p.movement;
+  }
+  physics.prevCx=H.cx; physics.prevCy=H.cy; physics.prevRoll=H.roll;
+  const k=26*p.spring, damp=Math.exp(-dt*3.2);
+  physics.vx += (-physics.swayX*k + p.wind*2.2)*dt;
+  physics.vy += (-physics.swayY*k)*dt;
+  physics.vx*=damp; physics.vy*=damp;
+  physics.swayX=clamp(physics.swayX+physics.vx*dt,-0.55,0.55);
+  physics.swayY=clamp(physics.swayY+physics.vy*dt,-0.3,0.3);
+  const tk=15*p.spring*p.gravity;
+  physics.tailVel += (-physics.tailAngle*tk + p.wind*1.4)*dt;
+  physics.tailVel*=Math.exp(-dt*1.7);
+  physics.tailAngle=clamp(physics.tailAngle+physics.tailVel*dt,-0.9,0.9);
+}
+
+/* Strand field: regenerated when style/quality/density changes.
+   Each strand: root angle on scalp, length fraction, phase, shade bucket. */
+let strandField=[], strandKey="";
+function seededRand(seed){ let x=seed; return ()=>{ x=(x*1103515245+12345)%2147483648; return x/2147483648; }; }
+function buildStrands(s){
+  const count=Math.round(QUALITY[state.quality].strands*state.params.density);
+  const key=[s.id,state.quality,state.params.density.toFixed(2)].join("|");
+  if(key===strandKey) return; strandKey=key;
+  const rnd=seededRand(987654321), arr=[];
+  for(let i=0;i<count;i++){
+    const r=rnd();
+    arr.push({
+      a:Math.PI*(0.04+0.92*rnd()),          // root position across crown arc
+      depth:rnd(),                           // 0 surface .. 1 deep (shading)
+      lenF:0.72+0.34*rnd(),
+      phase:rnd()*Math.PI*2,
+      sideJitter:(rnd()-0.5)*0.16,
+      bucket: r<0.34?0 : r<0.72?1 : r<0.92?2 : 3,   // dark/mid/light/highlight
+      w:0.7+rnd()*0.9
+    });
+  }
+  strandField=arr;
+}
+
+
+/* ---------------- 5. HAIR RENDERER ----------------
+   Layered: back mass -> (face) -> scalp cap -> front locks.
+   Mass = filled silhouette w/ gradient; detail = strand strokes clipped inside. */
+function hairGradient(ctx,tr,s,hex){
+  const top=tr(0,-(1+s.top)-0.2), bot=tr(0,Math.max(s.bottom,0.4));
+  const g=ctx.createLinearGradient(top[0],top[1],bot[0],bot[1]);
+  g.addColorStop(0,shade(hex,-0.28)); g.addColorStop(0.32,shade(hex,0.05));
+  g.addColorStop(0.62,shade(hex,-0.08)); g.addColorStop(1,shade(hex,-0.38));
+  return g;
+}
+function strandPoints(st,s,tr,t){
+  const W=s.width, p=state.params;
+  const rootX=Math.cos(st.a)*W*0.97;
+  const rootY=s.afro ? -0.55-Math.sin(st.a)*(0.45+s.top)
+                     : crownCurveY(s,rootX/W)+0.03;   // roots sit on the dome
+  const sign=(rootX>s.part*0.35)?1:-1;
+  let endX=sign*W*(0.80+0.18*st.depth)+st.sideJitter;
+  endX*=1-s.taper*0.32;
+  let endY = s.bottom>0.2 ? Math.max(s.bottom*st.lenF, rootY+0.5)
+                          : rootY+0.55*st.lenF;
+  if(s.afro){ endX=rootX*1.35; endY=rootY+(rootY+0.5)*0.55; }
+  const pts=[], N=6, swayAmt=(s.bottom>0.2?1:0.35)*p.movement;
+  for(let i=0;i<=N;i++){ const f=i/N;
+    let x=lerp(rootX,endX,smooth(f))+sign*Math.sin(f*Math.PI)*0.10;
+    let y=lerp(rootY,endY,Math.pow(f,s.slick?1.55:1.35));
+    x+=Math.sin(y*2.2+st.phase+t*0.55)*0.13*s.wave*f;
+    x+=Math.sin(f*15+st.phase)*0.085*s.curl*f;
+    y+=Math.cos(f*15+st.phase)*0.028*s.curl*f;
+    x+=Math.sin(st.phase*7+f*23)*0.022*p.frizz*f;
+    x+=physics.swayX*f*f*swayAmt;
+    y+=physics.swayY*f*f*0.5*swayAmt;
+    pts.push(tr(x,y));
+  }
+  return pts;
+}
+function drawStrands(ctx,s,H,tr,t,hex,clipPts){
+  buildStrands(s);
+  const p=state.params;
+  const bucketColor=[shade(hex,-0.42),shade(hex,-0.05),shade(hex,0.22),shade(hex,0.42)];
+  const bucketAlpha=[0.42,0.45,0.34,0.14+0.38*p.shine];
+  ctx.save();
+  if(clipPts){ pathFromPoints(ctx,clipPts); ctx.clip(); }
+  ctx.lineCap="round";
+  for(let b=0;b<4;b++){
+    ctx.strokeStyle=bucketColor[b]; ctx.globalAlpha=bucketAlpha[b];
+    ctx.lineWidth=Math.max(0.6,H.hw*0.0085)*(b===3?0.75:1);
+    ctx.beginPath();
+    for(const st of strandField){
+      if(st.bucket!==b) continue;
+      const pts=strandPoints(st,s,tr,t);
+      ctx.moveTo(pts[0][0],pts[0][1]);
+      for(let i=1;i<pts.length-1;i++){
+        const mx=(pts[i][0]+pts[i+1][0])/2, my=(pts[i][1]+pts[i+1][1])/2;
+        ctx.quadraticCurveTo(pts[i][0],pts[i][1],mx,my);
+      }
+      ctx.lineTo(pts[pts.length-1][0],pts[pts.length-1][1]);
+    }
+    ctx.stroke();
+  }
+  ctx.restore(); ctx.globalAlpha=1;
+}
+function drawSheen(ctx,s,H,tr,hex){
+  const p=state.params; if(p.shine<0.03) return;
+  const c=tr(-s.width*0.34,-(0.72+s.top*0.5));
+  const r=H.hw*(0.75+s.width*0.35);
+  const g=ctx.createRadialGradient(c[0],c[1],0,c[0],c[1],r);
+  g.addColorStop(0,rgba("#ffffff",0.20*p.shine));
+  g.addColorStop(0.55,rgba("#ffffff",0.06*p.shine));
+  g.addColorStop(1,"rgba(255,255,255,0)");
+  ctx.save(); ctx.globalCompositeOperation="overlay";
+  ctx.fillStyle=g; ctx.beginPath(); ctx.arc(c[0],c[1],r,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+function drawFlyaways(ctx,s,H,tr,t,hex){
+  const p=state.params, n=Math.round(14+46*p.frizz);
+  const rnd=seededRand(4242);
+  ctx.save(); ctx.strokeStyle=shade(hex,0.25); ctx.lineCap="round";
+  ctx.lineWidth=Math.max(0.6,H.hw*0.006);
+  for(let i=0;i<n;i++){
+    const a=Math.PI*(0.06+0.88*rnd());
+    const rx=Math.cos(a)*s.width*1.0;
+    const ry=s.afro ? -0.55-Math.sin(a)*(0.5+s.top)
+                    : crownCurveY(s,rx/s.width)+0.01;
+    const len=0.06+rnd()*0.14*(0.5+p.frizz);
+    const sway=physics.swayX*0.4+Math.sin(t*1.3+i)*0.02;
+    const p0=tr(rx,ry), p1=tr(rx+Math.cos(a)*len+sway, ry-Math.sin(a)*len*0.7-0.04);
+    const pm=tr(rx+Math.cos(a)*len*0.5, ry-Math.sin(a)*len*0.55);
+    ctx.globalAlpha=0.10+rnd()*0.2;
+    ctx.beginPath(); ctx.moveTo(p0[0],p0[1]);
+    ctx.quadraticCurveTo(pm[0],pm[1],p1[0],p1[1]); ctx.stroke();
+  }
+  ctx.restore(); ctx.globalAlpha=1;
+}
+/* Ponytail / bun / braids — swing as units via physics.tailAngle */
+function tailRibbon(ctx,s,H,tr,hex,root,outX,bottomY,w0){
+  const ptsL=[],ptsR=[],N=16;
+  for(let i=0;i<=N;i++){ const f=i/N;
+    let x=lerp(root[0],outX,smooth(clamp(f*1.6,0,1)))
+          +Math.sin(f*5.2)*0.05*s.wave*f
+          +Math.sin(physics.tailAngle)*f*f*1.5
+          +physics.swayX*f*f*0.7;
+    let y=lerp(root[1],bottomY,Math.pow(f,0.92));
+    const w=lerp(w0,0.07,Math.pow(f,0.8))*(1+0.25*Math.sin(f*Math.PI));
+    ptsL.push(tr(x-w,y)); ptsR.push(tr(x+w,y));
+  }
+  const outline=ptsL.concat(ptsR.reverse());
+  ctx.save(); pathFromPoints(ctx,outline);
+  ctx.fillStyle=hairGradient(ctx,tr,s,hex); ctx.fill(); ctx.clip();
+  const rnd=seededRand(777);
+  for(let b=0;b<3;b++){
+    ctx.strokeStyle=shade(hex,[-0.35,0.02,0.34][b]);
+    ctx.globalAlpha=[0.5,0.55,0.45][b];
+    ctx.lineWidth=Math.max(0.7,H.hw*0.01); ctx.beginPath();
+    for(let i=0;i<70;i++){ const off=(rnd()-0.5)*1.7;
+      for(let j=0;j<=8;j++){ const f=j/8;
+        let x=lerp(root[0],outX,smooth(clamp(f*1.6,0,1)))+off*lerp(w0,0.07,f)
+              +Math.sin(f*5.2+off)*0.05*s.wave*f+Math.sin(physics.tailAngle)*f*f*1.5
+              +physics.swayX*f*f*0.7;
+        let y=lerp(root[1],bottomY,Math.pow(f,0.92));
+        const pt=tr(x,y); j?ctx.lineTo(pt[0],pt[1]):ctx.moveTo(pt[0],pt[1]);
+      }
+    }
+    ctx.stroke();
+  }
+  ctx.restore(); ctx.globalAlpha=1;
+}
+function drawTail(ctx,s,H,tr,hex){
+  if(s.tail==="bun"){
+    const c=tr(0,-(1+s.top)-0.16), r=H.hw*0.42;
+    const g=ctx.createRadialGradient(c[0]-r*0.35,c[1]-r*0.4,r*0.1,c[0],c[1],r);
+    g.addColorStop(0,shade(hex,0.32)); g.addColorStop(0.6,shade(hex,0));
+    g.addColorStop(1,shade(hex,-0.4));
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(c[0],c[1],r,0,Math.PI*2); ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.arc(c[0],c[1],r,0,Math.PI*2); ctx.clip();
+    ctx.strokeStyle=shade(hex,-0.3); ctx.globalAlpha=0.5;
+    ctx.lineWidth=Math.max(0.8,H.hw*0.012);
+    for(let i=0;i<26;i++){ const a=i/26*Math.PI*2+physics.tailAngle*0.4;
+      ctx.beginPath(); ctx.arc(c[0]+Math.cos(a)*r*0.55,c[1]+Math.sin(a)*r*0.55,r*0.62,a,a+2.2); ctx.stroke(); }
+    ctx.restore(); ctx.globalAlpha=1;
+    return;
+  }
+  const lenScale=state.params.length;
+  if(s.tail==="high") tailRibbon(ctx,s,H,tr,hex,[0.42,-(1+s.top)+0.08],1.28,2.35*lenScale,0.30);
+  else if(s.tail==="mid") tailRibbon(ctx,s,H,tr,hex,[0.92,-0.72],1.30,2.3*lenScale,0.32);
+  else if(s.tail==="low") tailRibbon(ctx,s,H,tr,hex,[0.98,0.12],1.22,2.0*lenScale,0.30);
+}
+function drawBraid(ctx,s,H,tr,hex,sign,thick,bottomY){
+  const N=11, swing=Math.sin(physics.tailAngle)*0.8+physics.swayX*0.5;
+  for(let i=0;i<N;i++){ const f=i/(N-1);
+    const x=sign*(1.14+0.05*Math.sin(f*4))+swing*f*f;
+    const y=lerp(-0.05,bottomY,f);
+    const w=thick*(1-0.45*f), h=0.30*(1-0.3*f);
+    const tilt=(i%2?1:-1)*0.55;
+    const c=tr(x,y);
+    ctx.save(); ctx.translate(c[0],c[1]); ctx.rotate(tilt+H.roll);
+    const g=ctx.createLinearGradient(-w*H.hw,0,w*H.hw,0);
+    g.addColorStop(0,shade(hex,-0.38)); g.addColorStop(0.5,shade(hex,i%2?0.16:-0.02));
+    g.addColorStop(1,shade(hex,-0.42));
+    ctx.fillStyle=g; ctx.beginPath();
+    ctx.ellipse(0,0,w*H.hw,h*H.hh*0.62,0,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle=shade(hex,-0.45); ctx.globalAlpha=0.45;
+    ctx.lineWidth=Math.max(0.7,H.hw*0.009);
+    ctx.beginPath(); ctx.ellipse(0,0,w*H.hw*0.72,h*H.hh*0.44,0,0.3,Math.PI-0.3); ctx.stroke();
+    ctx.restore(); ctx.globalAlpha=1;
+  }
+  // tip tuft
+  const tipX=sign*1.14+swing, tip=tr(tipX,bottomY+0.12);
+  ctx.strokeStyle=shade(hex,-0.1); ctx.lineWidth=Math.max(0.8,H.hw*0.012); ctx.lineCap="round";
+  for(let i=-2;i<=2;i++){ const e=tr(tipX+i*0.05,bottomY+0.42);
+    ctx.beginPath(); ctx.moveTo(tip[0],tip[1]); ctx.lineTo(e[0],e[1]); ctx.stroke(); }
+}
+/* Front-lock edges at fraction f (0 temple -> 1 tip). The inner edge bows
+   gently toward the face, then tapers out to meet the outer edge so the
+   lock ends in a soft leaf-shaped tip instead of a straight cut edge. */
+function lockEdges(s,sign,f,t){
+  const p=state.params;
+  const y=lerp(-0.62,s.bottom,f);
+  const waveX=Math.sin(y*2.9+sign*1.2+t*0.55)*0.06*s.wave*f;
+  const sway=physics.swayX*f*f*p.movement;
+  const xoMag=lerp(s.width*0.99,s.width*0.90,smooth(clamp(f,0,1)));
+  let xiMag=lerp(0.94,0.87,smooth(clamp(f*1.25,0,1)))
+            -0.035*Math.sin(clamp(f,0,1)*Math.PI);          // soft inward bow
+  const tipT=smooth(clamp((f-0.66)/0.34,0,1));
+  xiMag=lerp(xiMag,Math.max(xoMag-0.17,0.55),tipT*tipT*0.88); // tapered tip
+  let xo=sign*xoMag+waveX+sway;
+  let xi=sign*xiMag+waveX*0.7+sway+sign*Math.sin(f*13)*0.05*s.curl*f;
+  const taperTop=smooth(clamp(f*3.2,0,1));       // locks emerge from temples, no hard edge
+  const cxLock=(xo+xi)/2;
+  xo=lerp(cxLock,xo,0.25+0.75*taperTop);
+  xi=lerp(cxLock,xi,0.25+0.75*taperTop);
+  return [xo,xi,y];
+}
+/* Front side locks (in front of shoulders, clipped out of face oval) */
+function drawFrontLocks(ctx,s,H,tr,t,hex){
+  if(s.bottom<0.65||s.tail!=="none"||s.braid||s.afro) return;
+  const p=state.params;
+  for(const sign of[-1,1]){
+    const outer=[],inner=[],N=20;
+    for(let i=0;i<=N;i++){ const [xo,xi,y]=lockEdges(s,sign,i/N,t);
+      outer.push(tr(xo,y)); inner.push(tr(xi,y));
+    }
+    const outline=outer.concat(inner.reverse());
+    ctx.save(); pathFromPoints(ctx,outline);
+    const lgTop=tr(0,-0.62), lgBot=tr(0,s.bottom);
+    const lg=ctx.createLinearGradient(lgTop[0],lgTop[1],lgBot[0],lgBot[1]);
+    lg.addColorStop(0,shade(hex,-0.34)); lg.addColorStop(0.35,shade(hex,-0.06));
+    lg.addColorStop(0.75,shade(hex,-0.12)); lg.addColorStop(1,shade(hex,-0.4));
+    ctx.fillStyle=lg; ctx.fill(); ctx.clip();
+    const rnd=seededRand(sign>0?1357:2468);
+    const perSide=Math.round(QUALITY[state.quality].strands*0.22*p.density);
+    for(let b=0;b<3;b++){
+      ctx.strokeStyle=shade(hex,[-0.36,0.04,0.36][b]);
+      ctx.globalAlpha=[0.5,0.55,0.4+0.3*p.shine][b];
+      ctx.lineWidth=Math.max(0.7,H.hw*0.0105); ctx.beginPath();
+      for(let i=0;i<perSide;i++){
+        if(i%3!==b) continue;
+        const off=rnd(), ph=rnd()*6.28, lenF=0.8+0.25*rnd();
+        for(let j=0;j<=7;j++){ const f=j/7*lenF;
+          const [xo,xi,y]=lockEdges(s,sign,f,t);
+          let x=lerp(xi,xo,off)
+                +Math.sin(y*2.9+ph+t*0.55)*0.035*s.wave*f
+                +Math.sin(f*15+ph)*0.07*s.curl*f;
+          const pt=tr(x,y); j?ctx.lineTo(pt[0],pt[1]):ctx.moveTo(pt[0],pt[1]);
+        }
+      }
+      ctx.stroke();
+    }
+    ctx.restore(); ctx.globalAlpha=1;
+    // feather the inner edge where it crosses neck/shoulder (lower half
+    // only — higher up the face-oval clip already defines the boundary)
+    for(const [wdt,alpha] of [[0.052,0.15],[0.026,0.26]]){
+      ctx.save(); ctx.strokeStyle=rgba(hex,alpha);
+      ctx.lineWidth=Math.max(1,H.hw*wdt);
+      ctx.lineCap="round"; ctx.lineJoin="round";
+      pathFromPoints(ctx,inner.slice(Math.floor(N*0.45)),false);
+      ctx.stroke(); ctx.restore();
+    }
+  }
+}
+/* BACK layer: mass + strands + tail/bun (drawn behind face/shoulders) */
+function drawHairBack(ctx,H,t){
+  const s=effStyle(), tr=makeTransform(H), hex=currentColorHex();
+  const sil=silhouettePoints(s,t).map(pt=>tr(pt[0],pt[1]));
+  ctx.save();
+  // soft drop shadow of the mass onto background/shoulders
+  ctx.shadowColor="rgba(0,0,0,0.45)"; ctx.shadowBlur=H.hw*0.16; ctx.shadowOffsetY=H.hh*0.05;
+  pathFromPoints(ctx,sil); ctx.fillStyle=hairGradient(ctx,tr,s,hex); ctx.fill();
+  ctx.restore();
+  drawStrands(ctx,s,H,tr,t,hex,sil);
+  ctx.save(); pathFromPoints(ctx,sil); ctx.clip(); drawSheen(ctx,s,H,tr,hex); ctx.restore();
+  if(s.tail!=="none") drawTail(ctx,s,H,tr,hex);
+}
+/* FRONT layer: hairline shadow, scalp cap, fringe, locks/braids, flyaways.
+   faceOval = canvas pts of face oval (clips locks out of the face), or null. */
+function drawHairFront(ctx,H,t,faceOval){
+  const s=effStyle(), tr=makeTransform(H), hex=currentColorHex(), p=state.params;
+  // hairline contact shadow on forehead (kills the floating-wig gap)
+  const hl=hairlinePoints(s).map(pt=>tr(pt[0],pt[1]+0.015));
+  ctx.save(); ctx.strokeStyle="rgba(40,20,10,0.28)"; ctx.lineCap="round";
+  ctx.lineWidth=H.hw*0.055; ctx.beginPath();
+  hl.forEach((pt,i)=> i?ctx.lineTo(pt[0],pt[1]):ctx.moveTo(pt[0],pt[1])); ctx.stroke();
+  ctx.restore();
+  // scalp cap
+  if(!s.afro){
+    const cap=capPoints(s).map(pt=>tr(pt[0],pt[1]));
+    ctx.save(); pathFromPoints(ctx,cap);
+    ctx.fillStyle=hairGradient(ctx,tr,s,hex); ctx.fill(); ctx.clip();
+    drawStrands(ctx,s,H,tr,t,hex,null);
+    drawSheen(ctx,s,H,tr,hex);
+    ctx.restore();
+    // soft hairline edge blend
+    ctx.save(); ctx.strokeStyle=rgba(hex,0.55); ctx.lineCap="round";
+    ctx.lineWidth=Math.max(1,H.hw*0.02); ctx.beginPath();
+    hl.forEach((pt,i)=> i?ctx.lineTo(pt[0],pt[1]):ctx.moveTo(pt[0],pt[1])); ctx.stroke();
+    ctx.restore();
+    // parting line (skin showing through at the part)
+    if(s.fringe==="none"&&s.slick<0.7){
+      const px=s.part*0.55+H.yaw*0.18;
+      const a=tr(px,-0.99-p.hairline), b=tr(px*1.15,-(1+s.top)+0.16);
+      ctx.save(); ctx.strokeStyle="rgba(216,164,128,0.45)"; ctx.lineCap="round";
+      ctx.lineWidth=Math.max(1,H.hw*0.011);
+      ctx.beginPath(); ctx.moveTo(a[0],a[1]);
+      ctx.quadraticCurveTo((a[0]+b[0])/2,(a[1]+b[1])/2,b[0],b[1]); ctx.stroke();
+      ctx.restore();
+    }
+    // fringe strand detail
+    if(s.fringe!=="none"){
+      const rnd=seededRand(999);
+      ctx.save(); ctx.lineCap="round";
+      for(let b=0;b<3;b++){
+        ctx.strokeStyle=shade(hex,[-0.3,0.05,0.35][b]); ctx.globalAlpha=0.55;
+        ctx.lineWidth=Math.max(0.7,H.hw*0.010); ctx.beginPath();
+        for(let i=0;i<130;i++){ if(i%3!==b) continue;
+          const x=(rnd()*2-1)*0.92;
+          const endY=s.fringe==="bangs" ? -0.52+0.10*x*x-p.hairline
+                   : -0.98+0.62*Math.pow(Math.abs(x),1.6)-p.hairline;
+          const startX=s.fringe==="curtain" ? x*0.25 : x;
+          const a=tr(startX,-1.02-p.hairline*0.5), c=tr(x,endY);
+          ctx.moveTo(a[0],a[1]);
+          ctx.quadraticCurveTo((a[0]+c[0])/2,(a[1]+c[1])/2,c[0],c[1]);
+        }
+        ctx.stroke();
+      }
+      ctx.restore(); ctx.globalAlpha=1;
+    }
+  }
+  // locks / braids / afro front strands, clipped OUT of the face oval
+  ctx.save();
+  if(faceOval&&faceOval.length>2){
+    ctx.beginPath(); ctx.rect(-50,-50,ctx.canvas.width+100,ctx.canvas.height+100);
+    faceOval.forEach((pt,i)=> i?ctx.lineTo(pt[0],pt[1]):ctx.moveTo(pt[0],pt[1]));
+    ctx.closePath(); ctx.clip("evenodd");
+  }
+  if(s.afro){
+    const sil=silhouettePoints(s,t).map(pt=>tr(pt[0],pt[1]));
+    drawStrands(ctx,s,H,tr,t,hex,sil);
+  }
+  drawFrontLocks(ctx,s,H,tr,t,hex);
+  if(s.braid===1) drawBraid(ctx,s,H,tr,hex,1,0.30,2.25*p.length);
+  if(s.braid===2){ drawBraid(ctx,s,H,tr,hex,-1,0.24,2.05*p.length);
+                   drawBraid(ctx,s,H,tr,hex, 1,0.24,2.05*p.length); }
+  ctx.restore();
+  drawFlyaways(ctx,s,H,tr,t,hex);
+}
+
+/* ---------------- 6. DEMO HEAD & SCENE COMPOSITING ---------------- */
+function demoHead(W,Ht,t){
+  const m=state.demoMotion?1:0;
+  const hw=Math.min(W,Ht)*0.155;
+  return {
+    cx:W/2 + Math.sin(t*0.45)*W*0.045*m,
+    cy:Ht*0.44 + Math.sin(t*0.8)*Ht*0.012*m,
+    hw, hh:hw*1.30,
+    roll:Math.sin(t*0.6)*0.10*m,
+    yaw:Math.sin(t*0.38)*0.55*m,
+    pitch:Math.sin(t*0.52+1.2)*0.35*m,
+    conf:0.97
+  };
+}
+function drawDemoPerson(ctx,W,Ht,H){
+  const tr=makeTransform(H), yaw=H.yaw;
+  // shoulders / clothing
+  const shY=H.cy+H.hh*1.42, shW=H.hw*2.55;
+  ctx.save();
+  const cloth=ctx.createLinearGradient(0,shY,0,Ht);
+  cloth.addColorStop(0,"#2e3a42"); cloth.addColorStop(1,"#1a2129");
+  ctx.fillStyle=cloth; ctx.beginPath();
+  ctx.moveTo(H.cx-shW,Ht);
+  ctx.quadraticCurveTo(H.cx-shW,shY+H.hh*0.25,H.cx-H.hw*0.85,shY);
+  ctx.quadraticCurveTo(H.cx,shY+H.hh*0.16,H.cx+H.hw*0.85,shY);
+  ctx.quadraticCurveTo(H.cx+shW,shY+H.hh*0.25,H.cx+shW,Ht);
+  ctx.closePath(); ctx.fill();
+  // collar
+  ctx.strokeStyle="rgba(255,255,255,0.10)"; ctx.lineWidth=H.hw*0.05;
+  ctx.beginPath(); ctx.moveTo(H.cx-H.hw*0.62,shY+H.hh*0.06);
+  ctx.quadraticCurveTo(H.cx,shY+H.hh*0.5,H.cx+H.hw*0.62,shY+H.hh*0.06); ctx.stroke();
+  ctx.restore();
+  // neck
+  const neckTop=tr(0,0.72), neckBot=tr(0,1.58);
+  ctx.save();
+  const neckG=ctx.createLinearGradient(neckTop[0]-H.hw*0.4,0,neckTop[0]+H.hw*0.4,0);
+  neckG.addColorStop(0,"#a96f4b"); neckG.addColorStop(0.5,"#c98a5f"); neckG.addColorStop(1,"#9c6440");
+  ctx.fillStyle=neckG; ctx.beginPath();
+  ctx.moveTo(neckTop[0]-H.hw*0.40,neckTop[1]);
+  ctx.lineTo(neckBot[0]-H.hw*0.46,neckBot[1]);
+  ctx.lineTo(neckBot[0]+H.hw*0.46,neckBot[1]);
+  ctx.lineTo(neckTop[0]+H.hw*0.40,neckTop[1]);
+  ctx.closePath(); ctx.fill();
+  // jaw shadow on neck
+  const js=ctx.createLinearGradient(0,neckTop[1],0,neckTop[1]+H.hh*0.55);
+  js.addColorStop(0,"rgba(70,35,15,0.5)"); js.addColorStop(1,"rgba(70,35,15,0)");
+  ctx.fillStyle=js; ctx.fillRect(neckTop[0]-H.hw*0.46,neckTop[1],H.hw*0.92,H.hh*0.55);
+  ctx.restore();
+  // ears (far ear shrinks/hides with yaw)
+  for(const sign of[-1,1]){
+    const vis=clamp(1-sign*yaw*1.5,0.15,1);
+    const e=tr(sign*0.99,0.08);
+    ctx.save(); ctx.translate(e[0],e[1]); ctx.rotate(H.roll);
+    ctx.fillStyle="#bb7f57"; ctx.beginPath();
+    ctx.ellipse(0,0,H.hw*0.13*vis,H.hh*0.17,0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle="rgba(90,45,20,0.35)"; ctx.beginPath();
+    ctx.ellipse(0,0,H.hw*0.06*vis,H.hh*0.09,0,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+  // face
+  ctx.save(); ctx.translate(H.cx,H.cy); ctx.rotate(H.roll);
+  const skin=ctx.createRadialGradient(-H.hw*0.25,-H.hh*0.35,H.hw*0.2,0,0,H.hh*1.25);
+  skin.addColorStop(0,"#dda87c"); skin.addColorStop(0.55,"#c98a5f"); skin.addColorStop(1,"#a96f4b");
+  ctx.fillStyle=skin; ctx.beginPath();
+  ctx.ellipse(0,0,H.hw,H.hh,0,0,Math.PI*2); ctx.fill();
+  // cheek shading + blush
+  for(const sign of[-1,1]){
+    const cg=ctx.createRadialGradient(sign*H.hw*0.55,H.hh*0.28,0,sign*H.hw*0.55,H.hh*0.28,H.hw*0.5);
+    cg.addColorStop(0,"rgba(190,105,70,0.20)"); cg.addColorStop(1,"rgba(190,105,70,0)");
+    ctx.fillStyle=cg; ctx.beginPath();
+    ctx.ellipse(sign*H.hw*0.55,H.hh*0.28,H.hw*0.5,H.hh*0.3,0,0,Math.PI*2); ctx.fill();
+  }
+  const fx=yaw*H.hw*0.30, fy=H.pitch*H.hh*0.10;   // features shift with head turn
+  // brows
+  ctx.strokeStyle="rgba(45,28,16,0.85)"; ctx.lineCap="round";
+  ctx.lineWidth=H.hw*0.055;
+  for(const sign of[-1,1]){
+    const bx=fx+sign*H.hw*0.38, by=-H.hh*0.34+fy;
+    ctx.beginPath(); ctx.moveTo(bx-sign*H.hw*0.20,by+H.hh*0.02);
+    ctx.quadraticCurveTo(bx,by-H.hh*0.07,bx+sign*H.hw*0.20,by+H.hh*0.01); ctx.stroke();
+  }
+  // eyes
+  for(const sign of[-1,1]){
+    const ex=fx+sign*H.hw*0.38, ey=-H.hh*0.16+fy;
+    const ew=H.hw*0.20*(1-Math.abs(yaw)*0.25), eh=H.hh*0.075;
+    ctx.fillStyle="#f6efe6"; ctx.beginPath();
+    ctx.ellipse(ex,ey,ew,eh,0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle="#3a2415"; ctx.beginPath();
+    ctx.arc(ex+yaw*H.hw*0.05,ey,eh*0.95,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle="#140b06"; ctx.beginPath();
+    ctx.arc(ex+yaw*H.hw*0.05,ey,eh*0.5,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle="rgba(255,255,255,0.9)"; ctx.beginPath();
+    ctx.arc(ex+yaw*H.hw*0.05-eh*0.3,ey-eh*0.35,eh*0.22,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle="rgba(40,22,12,0.8)"; ctx.lineWidth=H.hw*0.028;
+    ctx.beginPath(); ctx.ellipse(ex,ey,ew,eh,0,Math.PI*1.05,Math.PI*1.95); ctx.stroke();
+  }
+  // nose
+  ctx.strokeStyle="rgba(120,65,35,0.55)"; ctx.lineWidth=H.hw*0.035;
+  ctx.beginPath(); ctx.moveTo(fx+H.hw*0.03,-H.hh*0.05+fy);
+  ctx.quadraticCurveTo(fx+H.hw*0.09,H.hh*0.22+fy,fx,H.hh*0.30+fy); ctx.stroke();
+  ctx.fillStyle="rgba(110,58,30,0.5)";
+  for(const sign of[-1,1]){ ctx.beginPath();
+    ctx.ellipse(fx+sign*H.hw*0.10,H.hh*0.33+fy,H.hw*0.045,H.hh*0.025,0,0,Math.PI*2); ctx.fill(); }
+  // lips
+  const ly=H.hh*0.58+fy;
+  ctx.fillStyle="#a85a4c"; ctx.beginPath();
+  ctx.ellipse(fx,ly,H.hw*0.24,H.hh*0.075,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle="#c07363"; ctx.beginPath();
+  ctx.ellipse(fx,ly+H.hh*0.035,H.hw*0.20,H.hh*0.05,0,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle="rgba(90,40,32,0.6)"; ctx.lineWidth=H.hw*0.02;
+  ctx.beginPath(); ctx.moveTo(fx-H.hw*0.22,ly);
+  ctx.quadraticCurveTo(fx,ly+H.hh*0.02,fx+H.hw*0.22,ly); ctx.stroke();
+  ctx.restore();
+}
+function faceOvalEllipse(H){
+  const tr=makeTransform(H), pts=[];
+  for(let i=0;i<40;i++){ const a=i/40*Math.PI*2;
+    pts.push(tr(Math.cos(a)*0.985,Math.sin(a)*1.0)); }
+  return pts;
+}
+function drawBackground(ctx,W,Ht){
+  const g=ctx.createRadialGradient(W/2,Ht*0.32,60,W/2,Ht*0.5,Math.max(W,Ht)*0.85);
+  g.addColorStop(0,"#2b2733"); g.addColorStop(0.55,"#1a1820"); g.addColorStop(1,"#100f13");
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,Ht);
+  const glow=ctx.createRadialGradient(W/2,Ht*0.4,0,W/2,Ht*0.4,Ht*0.55);
+  glow.addColorStop(0,"rgba(227,184,119,0.13)"); glow.addColorStop(1,"rgba(227,184,119,0)");
+  ctx.fillStyle=glow; ctx.fillRect(0,0,W,Ht);
+}
+/* Draw media (video/img/canvas) cover-fit. Returns mapping for landmarks. */
+function drawCover(ctx,media,W,Ht,mirror){
+  const mw=media.videoWidth||media.naturalWidth||media.width;
+  const mh=media.videoHeight||media.naturalHeight||media.height;
+  if(!mw||!mh) return null;
+  const scale=Math.max(W/mw,Ht/mh), dw=mw*scale, dh=mh*scale;
+  const dx=(W-dw)/2, dy=(Ht-dh)/2;
+  ctx.save();
+  if(mirror){ ctx.translate(W,0); ctx.scale(-1,1); }
+  ctx.drawImage(media,dx,dy,dw,dh);
+  ctx.restore();
+  return {dx,dy,dw,dh,mirror,W};
+}
+function mapPoint(map,nx,ny){
+  let x=map.dx+nx*map.dw; const y=map.dy+ny*map.dh;
+  if(map.mirror) x=map.W-x;
+  return [x,y];
+}
+
+/* ---------------- 7. TRACKING (MediaPipe) & SOURCES ---------------- */
+const tracker={ landmarker:null, imageLandmarker:null, status:"loading",
+                delegate:null, error:null };
+const FACE_OVAL_IDX=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
+let videoEl=document.createElement("video");
+videoEl.playsInline=true; videoEl.muted=true;
+let cameraStream=null, uploadMedia=null, uploadKind=null;
+let lastLandmarks=null, lastMap=null, smoothedHead=null, headVel={x:0,y:0};
+let trackConf=0, lastSeenAt=0;
+
+function setTrackerStatus(kind,msg){
+  tracker.status=kind;
+  const dot=kind==="ready"?"ok":kind==="error"?"err":"wait";
+  $("tracker-status").innerHTML=`<span class="dot ${dot}"></span>${msg}`;
+  $("nav-status").style.background=kind==="ready"?"var(--good)":kind==="error"?"var(--bad)":"var(--warn)";
+  $("nav-status-label").innerHTML=kind==="ready"?"TRACKER<br>READY":kind==="error"?"TRACKER<br>OFFLINE":"TRACKER<br>LOADING";
+}
+async function loadTracker(){
+  setTrackerStatus("loading","Loading MediaPipe face tracker… (one-time model download, then local)");
+  try{
+    let vision=null, cdnBase=null;
+    for(const base of["https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14",
+                      "https://unpkg.com/@mediapipe/tasks-vision@0.10.14"]){
+      try{ vision=await import(base+"/vision_bundle.mjs"); cdnBase=base; break; }
+      catch(e){ /* try next CDN */ }
+    }
+    if(!vision) throw new Error("could not reach the MediaPipe CDN");
+    const fileset=await vision.FilesetResolver.forVisionTasks(cdnBase+"/wasm");
+    const model="https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+    for(const delegate of["GPU","CPU"]){
+      try{
+        tracker.landmarker=await vision.FaceLandmarker.createFromOptions(fileset,{
+          baseOptions:{modelAssetPath:model,delegate},
+          runningMode:"VIDEO", numFaces:1,
+          outputFaceBlendshapes:false, outputFacialTransformationMatrixes:false
+        });
+        tracker.delegate=delegate; break;
+      }catch(e){ if(delegate==="CPU") throw e; }
+    }
+    tracker.vision=vision; tracker.fileset=fileset; tracker.model=model;
+    setTrackerStatus("ready",`<b>Tracker ready</b> — MediaPipe FaceLandmarker (${tracker.delegate} delegate), running locally.`);
+  }catch(e){
+    tracker.error=String(e&&e.message||e);
+    setTrackerStatus("error",`<b>Tracker couldn't load</b> — ${tracker.error.slice(0,90)}. Demo head and manual photo alignment still work; check connection and reload for camera tracking.`);
+  }
+}
+async function detectOnImage(img){
+  if(!tracker.landmarker) return null;
+  try{
+    if(!tracker.imageLandmarker){
+      tracker.imageLandmarker=await tracker.vision.FaceLandmarker.createFromOptions(tracker.fileset,{
+        baseOptions:{modelAssetPath:tracker.model,delegate:tracker.delegate||"CPU"},
+        runningMode:"IMAGE", numFaces:1 });
+    }
+    const res=tracker.imageLandmarker.detect(img);
+    return res.faceLandmarks&&res.faceLandmarks[0]||null;
+  }catch(e){ return null; }
+}
+function headFromLandmarks(lm,map){
+  const P=i=>mapPoint(map,lm[i].x,lm[i].y);
+  const forehead=P(10), chin=P(152), tL=P(234), tR=P(454), nose=P(1);
+  const eyeL=P(33), eyeR=P(263);
+  const cx=(tL[0]+tR[0]+forehead[0]+chin[0])/4;
+  const cy=(forehead[1]+chin[1])/2;
+  const hw=Math.hypot(tR[0]-tL[0],tR[1]-tL[1])/2*1.03;
+  const hh=Math.hypot(chin[0]-forehead[0],chin[1]-forehead[1])/2;
+  const roll=Math.atan2(tR[1]-tL[1],tR[0]-tL[0]);
+  const yaw=clamp((nose[0]-cx)/Math.max(hw,1),-1,1);
+  const eyeY=(eyeL[1]+eyeR[1])/2;
+  const pitch=clamp(((nose[1]-eyeY)/Math.max(chin[1]-eyeY,1)-0.42)*2.2,-1,1);
+  return {cx,cy,hw,hh,roll,yaw,pitch,conf:clamp(hw/55,0.35,0.98)};
+}
+function smoothHead(raw,now){
+  if(!raw){
+    trackConf=Math.max(0,trackConf-0.02);
+    return smoothedHead;                       // hold last reliable state
+  }
+  lastSeenAt=now; trackConf=raw.conf;
+  if(!smoothedHead){ smoothedHead=Object.assign({},raw); return smoothedHead; }
+  const a=0.55;                                 // temporal smoothing + prediction
+  headVel.x=lerp(headVel.x,raw.cx-smoothedHead.cx,0.4);
+  headVel.y=lerp(headVel.y,raw.cy-smoothedHead.cy,0.4);
+  for(const k of["cx","cy","hw","hh","roll","yaw","pitch"])
+    smoothedHead[k]=lerp(smoothedHead[k],raw[k],a);
+  smoothedHead.cx+=headVel.x*0.35; smoothedHead.cy+=headVel.y*0.35;
+  smoothedHead.conf=raw.conf;
+  return smoothedHead;
+}
+async function startCamera(){
+  try{
+    cameraStream=await navigator.mediaDevices.getUserMedia({
+      video:{width:{ideal:1280},height:{ideal:720},facingMode:"user"},audio:false});
+    videoEl.srcObject=cameraStream;
+    await videoEl.play();
+    setSource("camera");
+    $("camera-btn").textContent="Stop Camera";
+    $("camera-btn").classList.add("active");
+  }catch(e){
+    $("preview-hint").innerHTML="Camera blocked or unavailable — allow camera access, or use <b>Demo head</b> / photo upload.";
+    $("preview-hint").style.display="block";
+  }
+}
+function stopCamera(){
+  if(cameraStream){ cameraStream.getTracks().forEach(tr=>tr.stop()); cameraStream=null; }
+  videoEl.srcObject=null;
+  $("camera-btn").textContent="Start Camera";
+  $("camera-btn").classList.remove("active");
+  if(state.source==="camera") setSource("demo");
+}
+function setSource(src){
+  state.source=src; smoothedHead=null; lastLandmarks=null; trackConf=0;
+  for(const [id,name] of[["src-demo","demo"],["src-camera","camera"],["src-upload","upload"]])
+    $(id).classList.toggle("active",name===src);
+  $("source-badge").textContent=src==="demo"?"DEMO HEAD":src==="camera"?"LIVE CAMERA":"PHOTO / VIDEO";
+  const hint=$("preview-hint");
+  if(src==="demo") hint.innerHTML=state.hairOn?"Demo head — hair is following its movement":"Demo head is moving — press <b>ADD HAIR</b> to render hair on it";
+  else if(src==="camera") hint.innerHTML=state.hairOn?"Hair on — turn your head, it should follow":"Camera live — press <b>ADD HAIR</b> when ready";
+  else hint.innerHTML=state.hairOn?"Hair applied to your uploaded frame":"Frame loaded — press <b>ADD HAIR</b>";
+  hint.style.display="block";
+}
+
+/* ---------------- 8. RENDER LOOP ---------------- */
+const canvas=$("stage"), ctx=canvas.getContext("2d");
+let CW=960, CH=640;
+function resize(){
+  const wrap=$("preview-wrap"), dpr=Math.min(window.devicePixelRatio||1,1.5);
+  CW=Math.max(320,wrap.clientWidth); CH=Math.max(240,wrap.clientHeight);
+  canvas.width=CW*dpr; canvas.height=CH*dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+window.addEventListener("resize",resize);
+
+const perf={fps:0,avg:0,ms:0,frames:0,lastT:performance.now(),lowSince:0,uiAt:0};
+function applyHeadOffsets(H){
+  const p=state.params;
+  return Object.assign({},H,{
+    cx:H.cx+p.headX*CW*0.25, cy:H.cy+p.headY*CH*0.25,
+    hw:H.hw*p.headScale, hh:H.hh*p.headScale });
+}
+function render(now){
+  requestAnimationFrame(render);
+  const t=now/1000, frameStart=performance.now();
+  const dt=now-perf.lastT; perf.lastT=now;
+  if(dt>0&&dt<500){ const f=1000/dt;
+    perf.fps=lerp(perf.fps||f,f,0.08); perf.avg=lerp(perf.avg||f,f,0.015); }
+
+  let H=null, media=null, isDemo=state.source==="demo";
+  if(isDemo){
+    H=demoHead(CW,CH,t); trackConf=H.conf;
+  }else{
+    media=state.source==="camera"?videoEl:uploadMedia;
+    const ready=media&&((media.videoWidth||media.naturalWidth||0)>0);
+    if(ready){
+      lastMap=drawCover(ctx,media,CW,CH,state.mirror);
+      let raw=null;
+      const isVideo=media.tagName==="VIDEO";
+      if(isVideo&&tracker.landmarker&&media.readyState>=2){
+        try{
+          const res=tracker.landmarker.detectForVideo(media,now);
+          lastLandmarks=res.faceLandmarks&&res.faceLandmarks[0]||null;
+        }catch(e){ lastLandmarks=null; }
+      }
+      if(lastLandmarks&&lastMap) raw=headFromLandmarks(lastLandmarks,lastMap);
+      H=smoothHead(raw,now);
+      if(!H){ // no detection yet: centered estimate so manual alignment works
+        const hw=Math.min(CW,CH)*0.16;
+        H={cx:CW/2,cy:CH*0.44,hw,hh:hw*1.3,roll:0,yaw:0,pitch:0,conf:0};
+      }
+    }else{
+      drawBackground(ctx,CW,CH);
+      ctx.fillStyle="rgba(242,239,233,0.75)"; ctx.font="600 17px -apple-system,sans-serif";
+      ctx.textAlign="center";
+      ctx.fillText(state.source==="camera"?"Starting camera…":"Choose a photo or video to begin",CW/2,CH/2);
+    }
+  }
+  if(H){
+    H=applyHeadOffsets(H);
+    stepPhysics(H,now);
+    const hairVisible=state.hairOn&&(isDemo||trackConf>0.12||now-lastSeenAt<1200||!lastLandmarks);
+    if(isDemo){
+      drawBackground(ctx,CW,CH);
+      if(hairVisible) drawHairBack(ctx,H,t);
+      drawDemoPerson(ctx,CW,CH,H);
+      if(hairVisible) drawHairFront(ctx,H,t,faceOvalEllipse(H));
+    }else if(media&&lastMap){
+      let oval=null;
+      if(lastLandmarks) oval=FACE_OVAL_IDX.map(i=>mapPoint(lastMap,lastLandmarks[i].x,lastLandmarks[i].y));
+      else oval=faceOvalEllipse(H);
+      if(hairVisible){
+        drawHairBack(ctx,H,t);
+        ctx.save(); pathFromPoints(ctx,oval); ctx.clip();   // face occludes back hair
+        drawCover(ctx,media,CW,CH,state.mirror); ctx.restore();
+        drawHairFront(ctx,H,t,oval);
+      }
+      if(state.showLandmarks&&lastLandmarks){
+        ctx.fillStyle="rgba(227,184,119,0.85)";
+        for(const lm of lastLandmarks){ const pt=mapPoint(lastMap,lm.x,lm.y);
+          ctx.beginPath(); ctx.arc(pt[0],pt[1],1.6,0,Math.PI*2); ctx.fill(); }
+      }
+    }
+    if(state.showLandmarks&&isDemo){
+      const tr=makeTransform(H); ctx.fillStyle="rgba(227,184,119,0.9)";
+      for(const pt of[[0,-1],[0,1],[-1,0],[1,0],[0,0.3],[-0.38,-0.16],[0.38,-0.16]]){
+        const q=tr(pt[0],pt[1]); ctx.beginPath(); ctx.arc(q[0],q[1],3,0,Math.PI*2); ctx.fill(); }
+    }
+  }
+  perf.ms=lerp(perf.ms||0,performance.now()-frameStart,0.1);
+
+  // auto quality degrade
+  if(state.autoQuality&&perf.avg>0&&perf.avg<24&&state.quality!=="performance"){
+    if(!perf.lowSince) perf.lowSince=now;
+    else if(now-perf.lowSince>3000){
+      setQuality(state.quality==="high"?"balanced":"performance");
+      perf.lowSince=0;
+      $("quality-note").textContent="Auto quality dropped a tier to keep motion smooth. "+QUALITY[state.quality].label;
+    }
+  }else perf.lowSince=0;
+
+  if(now-perf.uiAt>250){
+    perf.uiAt=now;
+    $("perf-fps").textContent=perf.fps?Math.round(perf.fps):"–";
+    $("perf-avg").textContent=perf.avg?Math.round(perf.avg):"–";
+    $("perf-ms").textContent=perf.ms?perf.ms.toFixed(1):"–";
+    $("perf-conf").textContent=isDemo?"demo":Math.round(trackConf*100)+"%";
+    $("conf-fill").style.width=Math.round(trackConf*100)+"%";
+    $("conf-text").textContent=isDemo?"Demo head — confidence simulated"
+      :trackConf>0.12?`Face tracked (${Math.round(trackConf*100)}%)`
+      :lastLandmarks?"Tracking weak — holding last position":"No face detected yet";
+    $("perf-box").innerHTML=
+      `<b>${Math.round(perf.fps)} FPS</b> now · ${Math.round(perf.avg)} avg<br>`+
+      `Frame render: <b>${perf.ms.toFixed(1)} ms</b><br>`+
+      `Quality: <b>${state.quality}</b> · strands: <b>${Math.round(QUALITY[state.quality].strands*state.params.density)}</b><br>`+
+      `Tracker: <b>${tracker.status}${tracker.delegate?" ("+tracker.delegate+")":""}</b>`;
+  }
+}
+
+/* ---------------- 9. UI WIRING ---------------- */
+function setHair(on){
+  state.hairOn=on;
+  for(const id of["add-hair-btn","add-hair-btn-2"]){
+    $(id).classList.toggle("on",on);
+    $(id).textContent=on?"HAIR ON — TAP TO REMOVE":"ADD HAIR";
+  }
+  const badge=$("hair-badge");
+  badge.textContent=on?"HAIR ON":"HAIR OFF"; badge.classList.toggle("on",on);
+  setSource(state.source); // refresh hint text
+}
+function setStyle(id,applyColor=true){
+  state.styleId=id; strandKey="";
+  const s=styleById(id);
+  state.params.parting=s.part;
+  syncSlider("parting");
+  document.querySelectorAll(".style-card").forEach(c=>
+    c.classList.toggle("active",c.dataset.style===id));
+  if(applyColor&&s.color){
+    if(s.color==="custom"){ state.customColor=s.custom; $("custom-color").value=s.custom; setColor("custom"); }
+    else setColor(s.color);
+  }
+}
+function setColor(id){
+  state.colorId=id;
+  document.querySelectorAll(".swatch").forEach(c=>
+    c.classList.toggle("active",c.dataset.color===id));
+}
+function setQuality(q){
+  state.quality=q; strandKey="";
+  document.querySelectorAll("#quality-seg button").forEach(b=>
+    b.classList.toggle("active",b.dataset.q===q));
+  $("quality-note").textContent=QUALITY[q].label;
+}
+function applyAppearance(){
+  const p=state.params;
+  canvas.style.filter=
+    `brightness(${p.brightness}%) contrast(${p.contrast}%) `+
+    `sepia(${Math.abs(p.warmth)*0.55}%) saturate(${100+p.warmth*0.4}%) `+
+    (p.warmth<0?`hue-rotate(${p.warmth*0.35}deg) `:"")+
+    (p.smoothing>0?`blur(${(p.smoothing*0.008).toFixed(2)}px)`:"");
+}
+const sliderDefs={};   // key -> {input,valEl,fmt}
+function makeSliders(containerId,defs){
+  const box=$(containerId);
+  for(const d of defs){
+    const row=document.createElement("div"); row.className="slider-row";
+    row.innerHTML=`<div class="slider-head"><span>${d.label}</span><span class="val"></span></div>`;
+    const input=document.createElement("input");
+    input.type="range"; input.min=d.min; input.max=d.max; input.step=d.step||0.01;
+    input.value=state.params[d.key]; input.dataset.param=d.key;
+    row.appendChild(input); box.appendChild(row);
+    const valEl=row.querySelector(".val");
+    const fmt=d.fmt||(v=>Math.round(v*100)+"%");
+    sliderDefs[d.key]={input,valEl,fmt};
+    valEl.textContent=fmt(state.params[d.key]);
+    input.addEventListener("input",()=>{
+      state.params[d.key]=parseFloat(input.value);
+      valEl.textContent=fmt(state.params[d.key]);
+      if(d.key==="density") strandKey="";
+      if(["brightness","contrast","warmth","smoothing"].includes(d.key)) applyAppearance();
+    });
+  }
+}
+function syncSlider(key){
+  const d=sliderDefs[key]; if(!d) return;
+  d.input.value=state.params[key]; d.valEl.textContent=d.fmt(state.params[key]);
+}
+function buildUI(){
+  // nav sections
+  document.querySelectorAll(".nav-btn").forEach(btn=>{
+    btn.addEventListener("click",()=>{
+      document.querySelectorAll(".nav-btn").forEach(b=>b.classList.toggle("active",b===btn));
+      document.querySelectorAll(".section").forEach(sec=>
+        sec.classList.toggle("active",sec.id==="sec-"+btn.dataset.section));
+    });
+  });
+  const gotoSection=name=>document.querySelector(`.nav-btn[data-section="${name}"]`).click();
+
+  makeSliders("camera-sliders",[
+    {key:"headX",label:"Head left / right",min:-1,max:1,fmt:v=>Math.round(v*100)},
+    {key:"headY",label:"Head up / down",min:-1,max:1,fmt:v=>Math.round(v*100)},
+    {key:"headScale",label:"Head size",min:0.5,max:1.8}]);
+  makeSliders("hair-sliders",[
+    {key:"length",label:"Hair length",min:0.55,max:1.55},
+    {key:"volume",label:"Volume",min:0.6,max:1.5},
+    {key:"density",label:"Density",min:0.35,max:1.6},
+    {key:"sideVolume",label:"Side volume",min:0.65,max:1.45},
+    {key:"hairline",label:"Hairline adjustment",min:-0.28,max:0.28,fmt:v=>(v>0?"+":"")+Math.round(v*100)},
+    {key:"parting",label:"Parting position",min:-1,max:1,fmt:v=>v===0?"center":(v<0?"left ":"right ")+Math.round(Math.abs(v)*100)},
+    {key:"scale",label:"Overall scale",min:0.8,max:1.25}]);
+  makeSliders("color-sliders",[
+    {key:"shine",label:"Shine",min:0,max:1},
+    {key:"frizz",label:"Frizz / flyaways",min:0,max:1},
+    {key:"curl",label:"Curl intensity",min:0,max:1.8},
+    {key:"wave",label:"Wave intensity",min:0,max:1.8}]);
+  makeSliders("physics-sliders",[
+    {key:"movement",label:"Hair movement",min:0,max:2},
+    {key:"gravity",label:"Gravity (ponytail / braid)",min:0.3,max:2},
+    {key:"spring",label:"Spring / settle speed",min:0.4,max:2},
+    {key:"wind",label:"Wind",min:-1,max:1,fmt:v=>Math.round(v*100)}]);
+  makeSliders("appearance-sliders",[
+    {key:"brightness",label:"Brightness",min:60,max:140,step:1,fmt:v=>Math.round(v)+"%"},
+    {key:"contrast",label:"Contrast",min:60,max:140,step:1,fmt:v=>Math.round(v)+"%"},
+    {key:"warmth",label:"Warmth",min:-60,max:60,step:1,fmt:v=>(v>0?"+":"")+Math.round(v)},
+    {key:"smoothing",label:"Smoothing (lite)",min:0,max:100,step:1,fmt:v=>Math.round(v)+"%"}]);
+
+  // style grid with silhouette icons
+  const grid=$("style-grid");
+  for(const s of STYLES){
+    const card=document.createElement("button");
+    card.className="style-card"; card.dataset.style=s.id; card.dataset.cat=s.cat;
+    card.dataset.name=s.name.toLowerCase();
+    const icon=document.createElement("canvas"); icon.width=104; icon.height=104;
+    const label=document.createElement("span"); label.className="nm"; label.textContent=s.name;
+    card.appendChild(icon); card.appendChild(label); grid.appendChild(card);
+    drawStyleIcon(icon,s);
+    card.addEventListener("click",()=>{ setStyle(s.id); if(!state.hairOn) setHair(true); });
+  }
+  let activeCat="all";
+  const filterStyles=()=>{
+    const q=$("style-search").value.trim().toLowerCase();
+    document.querySelectorAll(".style-card").forEach(c=>{
+      c.style.display=((activeCat==="all"||c.dataset.cat===activeCat)&&
+                       (!q||c.dataset.name.includes(q)))?"":"none"; });
+  };
+  document.querySelectorAll("#style-chips .chip").forEach(chip=>{
+    chip.addEventListener("click",()=>{
+      document.querySelectorAll("#style-chips .chip").forEach(c=>c.classList.toggle("active",c===chip));
+      activeCat=chip.dataset.cat; filterStyles();
+    });
+  });
+  $("style-search").addEventListener("input",filterStyles);
+
+  // colors
+  const cg=$("color-grid");
+  for(const [id,name,hex] of COLORS){
+    const sw=document.createElement("button");
+    sw.className="swatch"; sw.dataset.color=id;
+    sw.innerHTML=`<span class="ball" style="background:${hex}; display:block;"></span><span class="nm">${name}</span>`;
+    sw.addEventListener("click",()=>setColor(id));
+    cg.appendChild(sw);
+  }
+  $("custom-color").addEventListener("input",e=>{
+    state.customColor=e.target.value; setColor("custom"); });
+
+  // sources
+  $("src-demo").addEventListener("click",()=>setSource("demo"));
+  $("src-camera").addEventListener("click",()=>{ if(cameraStream) setSource("camera"); else startCamera(); });
+  $("src-upload").addEventListener("click",()=>$("upload-input").click());
+  $("upload-input").addEventListener("change",async e=>{
+    const file=e.target.files[0]; if(!file) return;
+    const url=URL.createObjectURL(file);
+    setSource("upload");
+    if(file.type.startsWith("video")){
+      uploadKind="video";
+      const v=document.createElement("video");
+      v.src=url; v.loop=true; v.muted=true; v.playsInline=true;
+      uploadMedia=v; await v.play().catch(()=>{});
+    }else{
+      uploadKind="image";
+      const img=new Image(); img.src=url;
+      await img.decode().catch(()=>{});
+      uploadMedia=img;
+      const lm=await detectOnImage(img);
+      if(lm){ lastLandmarks=lm;
+        $("preview-hint").innerHTML="Face detected in your frame — press <b>ADD HAIR</b>";
+      }else{
+        $("preview-hint").innerHTML="No face auto-detected — line hair up with <b>Head position fix</b> sliders, then ADD HAIR";
+      }
+    }
+  });
+
+  // main controls
+  $("add-hair-btn").addEventListener("click",()=>setHair(!state.hairOn));
+  $("add-hair-btn-2").addEventListener("click",()=>setHair(!state.hairOn));
+  $("remove-hair-btn").addEventListener("click",()=>setHair(false));
+  $("remove-hair-btn-2").addEventListener("click",()=>setHair(false));
+  $("goto-styles").addEventListener("click",()=>gotoSection("styles"));
+  $("goto-colors").addEventListener("click",()=>gotoSection("colors"));
+  $("camera-btn").addEventListener("click",()=>cameraStream?stopCamera():startCamera());
+  const setMirror=v=>{ state.mirror=v;
+    $("mirror-btn").classList.toggle("active",v);
+    $("mirror-toggle").classList.toggle("on",v); };
+  $("mirror-btn").addEventListener("click",()=>setMirror(!state.mirror));
+  $("mirror-toggle").addEventListener("click",()=>setMirror(!state.mirror));
+  $("fullscreen-btn").addEventListener("click",()=>{
+    const wrap=$("preview-wrap");
+    if(document.fullscreenElement) document.exitFullscreen();
+    else if(wrap.requestFullscreen) wrap.requestFullscreen();
+  });
+  document.addEventListener("fullscreenchange",()=>setTimeout(resize,60));
+  const resetAll=()=>{
+    Object.assign(state.params,{length:1,volume:1,density:1,shine:.6,frizz:.3,curl:1,wave:1,
+      movement:1,gravity:1,spring:1,wind:0,hairline:0,scale:1,sideVolume:1,
+      headX:0,headY:0,headScale:1,brightness:100,contrast:100,warmth:0,smoothing:0});
+    state.params.parting=styleById(state.styleId).part;
+    Object.keys(sliderDefs).forEach(syncSlider);
+    strandKey=""; applyAppearance(); setHair(false);
+  };
+  $("reset-btn").addEventListener("click",resetAll);
+  $("reset-btn-2").addEventListener("click",resetAll);
+
+  // settings
+  document.querySelectorAll("#quality-seg button").forEach(b=>
+    b.addEventListener("click",()=>setQuality(b.dataset.q)));
+  const bindToggle=(id,fn)=>$(id).addEventListener("click",()=>{
+    $(id).classList.toggle("on"); fn($(id).classList.contains("on")); });
+  bindToggle("auto-quality",v=>state.autoQuality=v);
+  bindToggle("landmarks-toggle",v=>state.showLandmarks=v);
+  bindToggle("demo-motion",v=>state.demoMotion=v);
+}
+function drawStyleIcon(icon,s){
+  const c=icon.getContext("2d"), W=icon.width, Ht=icon.height;
+  // mini head
+  c.fillStyle="#c98a5f"; c.beginPath();
+  c.ellipse(W/2,Ht*0.46,W*0.20,Ht*0.26,0,0,Math.PI*2); c.fill();
+  const savedStyle=state.styleId, savedPart=state.params.parting;
+  state.styleId=s.id; state.params.parting=s.part; strandKey="__icon";
+  const H={cx:W/2,cy:Ht*0.46,hw:W*0.20,hh:Ht*0.26,roll:0,yaw:0,pitch:0,conf:1};
+  const keepField=strandField, keepKey=strandKey;
+  strandField=[]; // icons use mass only (fast, clean)
+  const hex=s.custom||"#3a2413";
+  const eff=effStyle(), tr=makeTransform(H);
+  const sil=silhouettePoints(eff,0).map(pt=>tr(pt[0],pt[1]));
+  // back mass behind face: redraw face after
+  c.fillStyle=hex; pathFromPoints(c,sil); c.fill();
+  if(eff.tail!=="none"&&eff.tail!=="bun"){
+    c.strokeStyle=hex; c.lineWidth=W*0.13; c.lineCap="round";
+    c.beginPath(); const a=tr(0.8,-0.6), b=tr(1.25,1.9);
+    c.moveTo(a[0],a[1]); c.quadraticCurveTo(tr(1.35,0.4)[0],tr(1.35,0.4)[1],b[0],b[1]); c.stroke();
+  }
+  if(eff.tail==="bun"){ const bc=tr(0,-(1+eff.top)-0.16);
+    c.fillStyle=hex; c.beginPath(); c.arc(bc[0],bc[1],W*0.085,0,Math.PI*2); c.fill(); }
+  if(eff.braid){ c.fillStyle=hex;
+    const sides=eff.braid===2?[-1,1]:[1];
+    for(const sign of sides) for(let i=0;i<6;i++){
+      const pt=tr(sign*1.14,lerp(0,1.9,i/5));
+      c.beginPath(); c.ellipse(pt[0],pt[1],W*0.055,Ht*0.055,(i%2?0.5:-0.5),0,Math.PI*2); c.fill(); } }
+  c.fillStyle="#c98a5f"; c.beginPath();
+  c.ellipse(W/2,Ht*0.46,W*0.20,Ht*0.26,0,0,Math.PI*2); c.fill();
+  if(!eff.afro){ const cap=capPoints(eff).map(pt=>tr(pt[0],pt[1]));
+    c.fillStyle=hex; pathFromPoints(c,cap); c.fill(); }
+  state.styleId=savedStyle; state.params.parting=savedPart;
+  strandField=keepField; strandKey=keepKey==="__icon"?"":keepKey;
+}
+
+/* ---------------- 10. EXTERNAL FRAME API (future Deep-Live-Cam) ----------------
+   window.ManeEngine.processFrame(source, opts) -> canvas
+   source: HTMLCanvasElement | HTMLVideoElement | HTMLImageElement (already
+           face-swapped frame works — hair is face-identity agnostic)
+   opts: { width, height, hair=true,
+           landmarks: MediaPipe 478-pt array (normalized)  — preferred, OR
+           head: {cx,cy,hw,hh,roll,yaw,pitch} in source pixels, OR
+           neither: centered estimate }
+   The returned canvas is reused between calls (copy it if you keep frames). */
+const extCanvas=document.createElement("canvas");
+window.ManeEngine={
+  version:"1.0.0",
+  processFrame(source,opts={}){
+    const w=opts.width||source.videoWidth||source.naturalWidth||source.width||640;
+    const h=opts.height||source.videoHeight||source.naturalHeight||source.height||480;
+    extCanvas.width=w; extCanvas.height=h;
+    const c=extCanvas.getContext("2d");
+    const map=drawCover(c,source,w,h,false);
+    if(opts.hair===false||!map) return extCanvas;
+    let H;
+    if(opts.landmarks) H=headFromLandmarks(opts.landmarks,map);
+    else if(opts.head) H=Object.assign({roll:0,yaw:0,pitch:0,conf:1},opts.head);
+    else { const hw=Math.min(w,h)*0.16;
+      H={cx:w/2,cy:h*0.44,hw,hh:hw*1.3,roll:0,yaw:0,pitch:0,conf:0}; }
+    stepPhysics(H,performance.now());
+    const oval=opts.landmarks
+      ? FACE_OVAL_IDX.map(i=>mapPoint(map,opts.landmarks[i].x,opts.landmarks[i].y))
+      : faceOvalEllipse(H);
+    drawHairBack(c,H,performance.now()/1000);
+    c.save(); pathFromPoints(c,oval); c.clip();
+    drawCover(c,source,w,h,false); c.restore();
+    drawHairFront(c,H,performance.now()/1000,oval);
+    return extCanvas;
+  },
+  setStyle(id){ setStyle(id); },
+  setColor(idOrHex){
+    if(typeof idOrHex==="string"&&idOrHex.startsWith("#")){
+      state.customColor=idOrHex; $("custom-color").value=idOrHex; setColor("custom");
+    }else setColor(idOrHex);
+  },
+  setHair(on){ setHair(!!on); },
+  setParams(patch){ Object.assign(state.params,patch||{});
+    Object.keys(sliderDefs).forEach(syncSlider); strandKey=""; applyAppearance(); },
+  getState(){ return {version:"1.0.0",source:state.source,hairOn:state.hairOn,
+    style:state.styleId,color:state.colorId,quality:state.quality,
+    params:Object.assign({},state.params),tracker:tracker.status,
+    trackingConfidence:trackConf,fps:Math.round(perf.fps)}; },
+  listStyles(){ return STYLES.map(s=>({id:s.id,name:s.name,category:s.cat})); }
+};
+
+/* ---------------- INIT ---------------- */
+buildUI();
+resize();
+setStyle(state.styleId,false);
+setColor(state.colorId);
+setQuality(state.quality);
+setHair(false);
+applyAppearance();
+// URL params for testing/sharing: ?hair=1&style=bob&color=blonde&section=styles
+const qs=new URLSearchParams(location.search);
+if(qs.get("style")&&styleById(qs.get("style"))) setStyle(qs.get("style"));
+if(qs.get("color")) window.ManeEngine.setColor(qs.get("color"));
+if(qs.get("quality")&&QUALITY[qs.get("quality")]) setQuality(qs.get("quality"));
+if(qs.get("hair")==="1") setHair(true);
+if(qs.get("section")){ const b=document.querySelector(`.nav-btn[data-section="${qs.get("section")}"]`);
+  if(b) b.click(); }
+if(qs.get("still")==="1") state.demoMotion=false;
+loadTracker();
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
